@@ -151,8 +151,8 @@ def init_db(db_path: Optional[str] = None) -> None:
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 test_mode INTEGER NOT NULL DEFAULT 1,
                 auto_send_enabled INTEGER NOT NULL DEFAULT 0,
-                boss_phone TEXT NOT NULL DEFAULT '551999958516',
-                test_client_phone TEXT NOT NULL DEFAULT '5519996109028',
+                boss_phone TEXT NOT NULL DEFAULT '5519999958516',
+                test_client_phone TEXT NOT NULL DEFAULT '5519999958516',
                 attendant_name TEXT NOT NULL DEFAULT 'Léo',
                 company_name TEXT NOT NULL DEFAULT 'Estúdio Digital',
                 bridge_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:3100',
@@ -259,7 +259,7 @@ def init_db(db_path: Optional[str] = None) -> None:
                 pause_minutes_on_human, auto_prepare_queue, auto_prepare_batch_size,
                 agent_mode, updated_at
             ) VALUES (
-                1, 1, 0, '551999958516', '5519996109028',
+                1, 1, 0, '5519999958516', '5519999958516',
                 'Léo', 'Estúdio Digital', 'http://127.0.0.1:3100', 6.0,
                 60, 1, 20, 'venda_comercial', datetime('now')
             )
@@ -1155,7 +1155,7 @@ def update_outreach_status(
 
 def normalize_phone_digits(phone: str) -> str:
     """
-    Extrai somente dígitos de um telefone ou chatid ('5519996109028@s.whatsapp.net' -> '5519996109028').
+    Extrai somente dígitos de um telefone ou chatid ('5519999958516@s.whatsapp.net' -> '5519999958516').
     Adiciona prefixo 55 caso venha apenas DDD + número (10 ou 11 dígitos).
     """
     base = (phone or "").split("@")[0]
@@ -1214,7 +1214,7 @@ def get_agent_settings(db_path: Optional[str] = None) -> Dict[str, Any]:
                     id, test_mode, auto_send_enabled, boss_phone, test_client_phone,
                     attendant_name, company_name, bridge_url, debounce_seconds,
                     pause_minutes_on_human, agent_mode, updated_at
-                ) VALUES (1, 1, 0, '551999958516', '5519996109028', 'Léo', 'Estúdio Digital', 'http://127.0.0.1:3100', 6.0, 60, 'venda_comercial', ?)
+                ) VALUES (1, 1, 0, '5519999958516', '5519999958516', 'Léo', 'Estúdio Digital', 'http://127.0.0.1:3100', 6.0, 60, 'venda_comercial', ?)
                 """,
                 (now,),
             )
@@ -1239,9 +1239,9 @@ def update_agent_settings(updates: Dict[str, Any], db_path: Optional[str] = None
         if updates.get("auto_prepare_batch_size") is not None
         else current.get("auto_prepare_batch_size", 20)
     )))
-    boss_phone = normalize_phone_digits(updates.get("boss_phone") or current["boss_phone"]) or "551999958516"
+    boss_phone = normalize_phone_digits(updates.get("boss_phone") or current["boss_phone"]) or "5519999958516"
     test_client_phone = (
-        normalize_phone_digits(updates.get("test_client_phone") or current["test_client_phone"]) or "5519996109028"
+        normalize_phone_digits(updates.get("test_client_phone") or current["test_client_phone"]) or "5519999958516"
     )
     attendant_name = (updates.get("attendant_name") or current["attendant_name"] or "Léo").strip()
     company_name = (updates.get("company_name") or current["company_name"] or "Estúdio Digital").strip()

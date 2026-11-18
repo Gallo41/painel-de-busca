@@ -42,8 +42,8 @@ def test_agent_default_settings_and_ai_keys(agent_client: TestClient):
     data = res.json()
     st = data["settings"]
     assert st["test_mode"] is True
-    assert st["boss_phone"] == "551999958516"
-    assert st["test_client_phone"] == "5519996109028"
+    assert st["boss_phone"] == "5519999958516"
+    assert st["test_client_phone"] == "5519999958516"
     assert data["ai_status"]["ready"] is True
 
 
@@ -64,7 +64,7 @@ def test_queue_confirmation_redirects_to_test_number_and_authorizes_negotiation(
     conf_data = r_conf.json()
     assert conf_data["ok"] is True
     assert conf_data["is_test_mode"] is True
-    assert conf_data["target_chatid"] == "5519996109028"
+    assert conf_data["target_chatid"] == "5519999958516"
     assert conf_data["queue_item"]["status"] == "sent"
     conv_id = conf_data["conversation"]["id"]
 
@@ -77,7 +77,7 @@ def test_queue_confirmation_redirects_to_test_number_and_authorizes_negotiation(
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Já tenho Instagram, por que eu precisaria de uma página?",
                 "senderName": "Pedro",
             },
@@ -106,7 +106,7 @@ def test_fiscal_scope_is_strictly_refused(agent_client: TestClient):
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Vocês fazem um sistema de agendamento que também emita nota fiscal NF-e e calcule imposto?",
             },
         },
@@ -120,7 +120,7 @@ def test_fiscal_scope_is_strictly_refused(agent_client: TestClient):
     assert "tribut" in reply_lower or "fiscal" in reply_lower
 
 
-def test_price_consultation_with_boss_551999958516_and_forwarding(agent_client: TestClient):
+def test_price_consultation_with_boss_5519999958516_and_forwarding(agent_client: TestClient):
     lead_id = _create_sample_lead(agent_client)
     queue_id = agent_client.post(
         "/api/outreach/enqueue", json={"lead_ids": [lead_id], "channels": ["whatsapp"]}
@@ -136,7 +136,7 @@ def test_price_consultation_with_boss_551999958516_and_forwarding(agent_client: 
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Gostei da ideia da Landing Page com catálogo. Quanto custa pra fazer?",
             },
         },
@@ -150,12 +150,12 @@ def test_price_consultation_with_boss_551999958516_and_forwarding(agent_client: 
     assert consultation is not None
     cid = consultation["id"]
 
-    # Verifica que o WhatsApp do Chefe (+551999958516) recebeu a consulta no OUTBOX
+    # Verifica que o WhatsApp do Chefe (+5519999958516) recebeu a consulta no OUTBOX
     outbox = agent_client.get("/api/agent/outbox").json()
-    boss_msgs = [m for m in outbox if m["number"] == "551999958516" and f"#{cid}" in m["text"]]
+    boss_msgs = [m for m in outbox if m["number"] == "5519999958516" and f"#{cid}" in m["text"]]
     assert len(boss_msgs) >= 1
 
-    # 2. Chefe (+551999958516) responde aprovando o preço pelo WhatsApp
+    # 2. Chefe (+5519999958516) responde aprovando o preço pelo WhatsApp
     r_boss = agent_client.post(
         "/api/agent/webhook?immediate=true",
         json={
@@ -164,7 +164,7 @@ def test_price_consultation_with_boss_551999958516_and_forwarding(agent_client: 
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "551999958516@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": f"#{cid} pode fazer R$ 1.290 em 3x sem juros",
             },
         },
@@ -195,7 +195,7 @@ def test_human_handoff_pauses_agent_automatically(agent_client: TestClient):
                 "wasSentByApi": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Oi Pedro, aqui é o dono, vou fechar direto com você!",
             },
         },
@@ -212,7 +212,7 @@ def test_human_handoff_pauses_agent_automatically(agent_client: TestClient):
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Combinado, me passa o PIX!",
             },
         },
@@ -243,7 +243,7 @@ def test_close_deal_triggers_ai_prototype_and_notifies_boss(agent_client: TestCl
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Fechado! Pode montar o protótipo com agendamento e catálogo de cortes.",
             },
         },
@@ -260,9 +260,9 @@ def test_close_deal_triggers_ai_prototype_and_notifies_boss(agent_client: TestCl
     assert "Barbearia Dom Pedro" in r_prev.text
     assert "<!DOCTYPE html>" in r_prev.text
 
-    # Verifica que o Chefe (+551999958516) recebeu aviso de protótipo pronto
+    # Verifica que o Chefe (+5519999958516) recebeu aviso de protótipo pronto
     outbox = agent_client.get("/api/agent/outbox").json()
-    proto_boss_msgs = [m for m in outbox if m["number"] == "551999958516" and "Protótipo IA Pronto" in m["text"]]
+    proto_boss_msgs = [m for m in outbox if m["number"] == "5519999958516" and "Protótipo IA Pronto" in m["text"]]
     assert len(proto_boss_msgs) >= 1
 
 
@@ -341,7 +341,7 @@ def test_empty_sync_and_unrelated_chats_never_pause_and_boss_selfchat_works(agen
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Quanto fica pra fazer uma página?",
             },
         },
@@ -360,7 +360,7 @@ def test_empty_sync_and_unrelated_chats_never_pause_and_boss_selfchat_works(agen
                 "wasSentByApi": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "551999958516@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": f"#{cid} 1150",
             },
         },
@@ -408,7 +408,7 @@ def test_close_deal_reply_sounds_human_not_ai(agent_client: TestClient):
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Fechado, pode montar o rascunho!",
             },
         },
@@ -510,7 +510,7 @@ def test_list_agent_messages_returns_latest_and_echo_never_false_pauses_after_ma
                 "wasSentByApi": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "msg agente 15",
             },
         },
@@ -556,7 +556,7 @@ def test_pesquisa_dor_mode_accepts_tax_pain_extracts_insights_and_never_sells(ag
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Nossa maior dor hoje é cliente atrasando nota fiscal XML, guia DAS de imposto e SPED em cima da hora no WhatsApp",
             },
         },
@@ -578,7 +578,7 @@ def test_pesquisa_dor_mode_accepts_tax_pain_extracts_insights_and_never_sells(ag
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "A equipe perde quase dois dias por semana cobrando documento no WhatsApp um por um",
             },
         },
@@ -593,7 +593,7 @@ def test_pesquisa_dor_mode_accepts_tax_pain_extracts_insights_and_never_sells(ag
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Pode mandar sim quando tiver pronto",
             },
         },
@@ -639,7 +639,7 @@ def test_validacao_mvp_mode_captures_refinement_and_price_willingness(agent_clie
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Ainda não atende porque falta alerta automático para cliente atrasado",
             },
         },
@@ -657,7 +657,7 @@ def test_validacao_mvp_mode_captures_refinement_and_price_willingness(agent_clie
                 "fromMe": False,
                 "isGroup": False,
                 "type": "text",
-                "chatid": "5519996109028@s.whatsapp.net",
+                "chatid": "5519999958516@s.whatsapp.net",
                 "text": "Se tiver esse alerta automático eu pagaria uns R$ 250 por mês tranquilo",
             },
         },

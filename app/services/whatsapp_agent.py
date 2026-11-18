@@ -470,7 +470,7 @@ def confirm_and_send_queue_item(
 ) -> Dict[str, Any]:
     """
     Acionado quando o usuário confirma o lead na fila do Painel.
-    - Se `test_mode=True` nas configurações, redireciona o envio para `test_client_phone` (+55 19 99610-9028),
+    - Se `test_mode=True` nas configurações, redireciona o envio para `test_client_phone` (+55 19 99995-8516),
       mantendo todos os dados e diagnóstico do lead real para simulação fiel.
     - Se `test_mode=False`, envia para o número real do lead.
     - Cria/ativa a conversa em `agent_conversations`, envia a 1ª mensagem e autoriza o agente a negociar.
@@ -495,7 +495,7 @@ def confirm_and_send_queue_item(
     is_test = bool(settings.get("test_mode", True))
     real_phone = normalize_phone_digits(item.get("recipient") or lead.get("whatsapp_clean") or lead.get("phone") or "")
     target_chatid = (
-        normalize_phone_digits(settings.get("test_client_phone") or "5519996109028")
+        normalize_phone_digits(settings.get("test_client_phone") or "5519999958516")
         if is_test
         else real_phone
     )
@@ -1015,7 +1015,7 @@ def trigger_boss_price_consultation(
     com o resumo do lead, faixa informada e sugestão de preço para aprovação rápida.
     """
     settings = get_agent_settings(db_path)
-    boss_phone = normalize_phone_digits(settings.get("boss_phone") or "551999958516")
+    boss_phone = normalize_phone_digits(settings.get("boss_phone") or "5519999958516")
     suggested_cents, faixa_str, sol = calculate_suggested_price(scope_type, client_text, lead=lead)
     sugestao_fmt = moeda_br(suggested_cents)
 
@@ -1569,7 +1569,7 @@ def process_conversation_turn(
     # Notificação imediata para o Chefe no WhatsApp (+551999958516)
     try:
         settings = get_agent_settings(db_path)
-        boss_phone = normalize_phone_digits(settings.get("boss_phone") or "551999958516")
+        boss_phone = normalize_phone_digits(settings.get("boss_phone") or "5519999958516")
         if boss_phone and not phones_match_br(conv["chatid"], boss_phone):
             lead_name = lead.get("title") or f"Lead #{lead['id']}"
             mode = result.get("mode") or resolve_effective_conversation_mode(conv, settings)
@@ -1702,12 +1702,13 @@ def process_incoming_webhook(
 
     settings = get_agent_settings(db_path)
     chatid_clean = normalize_phone_digits(raw_chatid)
-    boss_phone = settings.get("boss_phone") or "551999958516"
+    boss_phone = settings.get("boss_phone") or "5519999958516"
+    test_phone = normalize_phone_digits(settings.get("test_client_phone") or "5519999958516")
+    is_test_mode = bool(settings.get("test_mode", True))
 
     # 3. Resolução segura de @lid apenas quando a ponte não souber o telefone e NÃO for fromMe
     if "@lid" in raw_chatid and msg.get("fromMe") is not True:
-        if bool(settings.get("test_mode", True)):
-            test_phone = normalize_phone_digits(settings.get("test_client_phone") or "5519996109028")
+        if is_test_mode:
             if get_active_conversation_by_chatid(test_phone, db_path=db_path):
                 chatid_clean = test_phone
 
@@ -1717,9 +1718,23 @@ def process_incoming_webhook(
         if not get_active_conversation_by_chatid(chatid_clean, db_path=db_path):
             return {"ok": False, "ignored": True, "reason": "unresolved_lid_chatid"}
 
-    # 4. Mensagem no chat do Chefe (+551999958516)? Verifica ANTES do handoff humano,
+    # 4. Mensagem no chat do Chefe? Verifica ANTES do handoff humano,
     # pois quando o mesmo aparelho opera bot + Chefe, o Chefe responde em self-chat (`fromMe=True`).
-    if phones_match_br(chatid_clean, boss_phone):
+    # NOTA: se o número de teste for o mesmo do Chefe e houver sessão ativa de teste,
+    # só tratamos como comando do Chefe se iniciar por # ou comandos explícitos (assumo, protótipo, etc.).
+    # Caso contrário, permitimos que a mensagem seja processada como resposta do cliente na conversa de teste.
+    is_same_as_test = is_test_mode and phones_match_br(chatid_clean, test_phone)
+    has_test_conv = bool(is_same_as_test and get_active_conversation_by_chatid(chatid_clean, db_path=db_path))
+    is_boss_command = bool(
+        re.search(r"^#\d+", (texto or "").strip())
+        or re.search(
+            r"\b(assumo|assumir|pausa|pausar|deixa\s+comigo|eu\s+falo|gerar\s+prot[oó]tipo|faz\s+o\s+prot[oó]tipo)\b",
+            (texto or "").strip(),
+            re.IGNORECASE,
+        )
+    )
+
+    if phones_match_br(chatid_clean, boss_phone) and (not has_test_conv or is_boss_command):
         if msg_type != "text" or not texto:
             return {"ok": False, "ignored": True, "reason": "empty_or_nontext_boss"}
         boss_res = handle_boss_incoming_message(chatid_clean, texto, db_path=db_path)

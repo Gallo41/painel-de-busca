@@ -1,17 +1,17 @@
 # Graph Report - Painel de Busca  (2026-11-18)
 
 ## Corpus Check
-- 69 files · ~79,688 words
+- 69 files · ~79,963 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: .bat 5, (none) 1, .ico 1)
 
 ## Summary
-- 975 nodes · 2421 edges · 60 communities (48 shown, 12 thin omitted)
+- 975 nodes · 2422 edges · 60 communities (48 shown, 12 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 67 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `45ff9af0`
+- Built from commit: `0a569814`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

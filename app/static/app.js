@@ -286,7 +286,7 @@ async function loadHealthAndStats() {
         const modeEl = $("agent-banner-mode");
         if (modeEl) {
           if (st.test_mode) {
-            modeEl.textContent = `Modo Teste: ${formatPhoneDisplay(st.test_client_phone || "5519996109028")}`;
+            modeEl.textContent = `Modo Teste: ${formatPhoneDisplay(st.test_client_phone || "5519999958516")}`;
             modeEl.className = "agent-test-pill";
           } else {
             modeEl.textContent = "Modo Produção: Disparos Reais";
@@ -1243,8 +1243,8 @@ async function buildAgentFullDashboardHtml() {
     auto_prepare_queue: true,
     auto_prepare_batch_size: 20,
     agent_mode: "venda_comercial",
-    boss_phone: "551999958516",
-    test_client_phone: "5519996109028",
+    boss_phone: "5519999958516",
+    test_client_phone: "5519999958516",
   };
   const currentAgentMode = st.agent_mode || "venda_comercial";
   const ai = settingsBundle.ai_status || {};
@@ -1443,10 +1443,10 @@ async function buildAgentFullDashboardHtml() {
           </select>
         </label>
         <label class="field"><span>Seu WhatsApp Chefe (Preços/Avisos)</span>
-          <input id="cfg-boss-phone" type="text" value="${esc(st.boss_phone || "551999958516")}" />
+          <input id="cfg-boss-phone" type="text" value="${esc(st.boss_phone || "5519999958516")}" />
         </label>
-        <label class="field"><span>WhatsApp Cliente de Teste (2º Número)</span>
-          <input id="cfg-test-phone" type="text" value="${esc(st.test_client_phone || "5519996109028")}" />
+        <label class="field"><span>WhatsApp Cliente de Teste</span>
+          <input id="cfg-test-phone" type="text" value="${esc(st.test_client_phone || "5519999958516")}" />
         </label>
         <button class="btn btn-sm" type="button" onclick="saveAgentPhonesConfig()">Salvar Números</button>
       </div>
@@ -1519,8 +1519,8 @@ async function toggleAgentTestMode(newTestMode) {
 }
 
 async function saveAgentPhonesConfig() {
-  const bossPhone = ($("cfg-boss-phone") && $("cfg-boss-phone").value) || "551999958516";
-  const testPhone = ($("cfg-test-phone") && $("cfg-test-phone").value) || "5519996109028";
+  const bossPhone = ($("cfg-boss-phone") && $("cfg-boss-phone").value) || "5519999958516";
+  const testPhone = ($("cfg-test-phone") && $("cfg-test-phone").value) || "5519999958516";
   await fetch("/api/agent/settings", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },

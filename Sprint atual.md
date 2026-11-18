@@ -49,6 +49,7 @@ Evoluir o Agente WhatsApp e a base de leads para viabilizar a estratégia em 3 e
 | **80%** | 18/11/2026 11:19 | Coleta real no Docker `gmaps-scraper` + HTTP/SSL/CMS em 171 sites: **256 escritórios contábeis** (Piracicaba 122, Rio Claro 26, Americana 24, SBO 23, Limeira 20, São Pedro 17, Capivari 15, Charqueada 4, Saltinho 3, Rio das Pedras 2; 64 com WhatsApp direto, 182 fixo, 1 IG). `agent_mode='pesquisa_dor'`, `test_mode=1`, 20 itens `ready` na fila sem disparo real. | `data/painel_busca.db` (local), `app/services/maps_scraper.py` |
 | **90%** | 18/11/2026 11:20 | Novos testes para histórico >8 msgs, modo pesquisa (sem recusa fiscal), validação MVP, `_strip_thinking_blocks`, segmento contabilidade e detecção acentuada. Smoke test LLM real em 1.17s (`nemotron-3.5-lightning-30b-a3b`), `85 passed` no `pytest` e `7 passed` no `node --test`. | `tests/test_whatsapp_agent.py`, `tests/test_deal_ranker.py`, `tests/test_maps_scraper.py` |
 | **100%** | 18/11/2026 11:21 | Grafo AST atualizado via `graphify update .` (975 nós, 2421 arestas, 60 comunidades), fechamento da Sprint no Operador/`task.md` e commit seguro com staging explícito. | `graphify-out/`, `Sprint atual.md`, `task.md` |
+| **Ajuste** | 18/11/2026 11:38 | Configuração do número de teste para 19999958516 (`5519999958516`), suporte a teste em aparelho único (desambiguação cliente de teste vs comando chefe) e testes atualizados (`85 passed`, `7 passed`). | `app/database.py`, `app/services/whatsapp_agent.py`, `app/static/app.js`, `tests/test_whatsapp_agent.py` |
 
 ---
 
