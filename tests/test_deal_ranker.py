@@ -390,3 +390,50 @@ def test_prepare_queue_batch_enqueues_only_ready_and_respects_target(tmp_path, m
         assert r_csv.status_code == 200
         assert r_csv.json()["auto_prepared_queue_count"] == 1
         assert len(OUTBOX_LOG) == 0
+
+
+def test_segment_detects_contabilidade_and_prepare_batch_pesquisa_mode(tmp_path, monkeypatch):
+    from app.database import init_db, list_outreach_queue
+    from app.services.outreach_generator import process_and_save_lead
+    from app.services.deal_ranker import prepare_queue_batch
+    from app.services.whatsapp_agent import OUTBOX_LOG
+
+    db_file = str(tmp_path / "contab.db")
+    monkeypatch.setenv("PAINEL_DB_PATH", db_file)
+    init_db(db_path=db_file)
+    OUTBOX_LOG.clear()
+
+    acc = process_and_save_lead(
+        {
+            "title": "Escritório Contábil Piracicaba",
+            "category": "Contabilidade",
+            "phone": "(19) 99222-3344",
+            "city": "Piracicaba",
+            "state": "SP",
+            "niche_slug": "contabilidade-consultoria",
+            "review_count": 48,
+            "review_rating": 4.9,
+        },
+        run_xray=True,
+        skip_live_network=True,
+        db_path=db_file,
+    )
+    assert detect_segment(acc)["slug"] == "contabilidade"
+    assert "pesquisa" in (acc["outreach_scripts"].get("whatsapp_pesquisa") or "").lower()
+
+    res = prepare_queue_batch(
+        day=1,
+        per_day=10,
+        segment="contabilidade",
+        tiers=["A", "B", "C", "D"],
+        mode="pesquisa_dor",
+        db_path=db_file,
+    )
+    assert res["enqueued_count"] == 1
+    assert res["mode"] == "pesquisa_dor"
+    queue = list_outreach_queue(status="ready", db_path=db_file)
+    assert len(queue) == 1
+    assert queue[0]["diagnostic_context"]["agent_mode"] == "pesquisa_dor"
+    assert "pesquisa" in queue[0]["message_body"].lower()
+    assert len(OUTBOX_LOG) == 0
+

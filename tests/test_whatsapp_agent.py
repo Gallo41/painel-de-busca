@@ -417,3 +417,302 @@ def test_close_deal_reply_sounds_human_not_ai(agent_client: TestClient):
     reply = r.json()["reply"]
     assert "inteligência" not in reply.lower()
     assert "rascunho" in reply.lower() or "prévia" in reply.lower()
+
+
+def test_prototype_generator_uses_distinct_visual_themes_per_niche(agent_client: TestClient):
+    from app.services.prototype_generator import resolve_niche_theme
+
+    assert resolve_niche_theme("Clínica Odontológica")["key"] == "saude_estetica"
+    assert resolve_niche_theme("Escritório de Advocacia")["key"] == "juridico_corporativo"
+    assert resolve_niche_theme("Imobiliária e Corretora")["key"] == "imobiliario_arquitetura"
+    assert resolve_niche_theme("Barbearia")["key"] == "servicos_locais_energia"
+
+    r_odonto = agent_client.post(
+        "/api/leads",
+        json={
+            "title": "Clínica Sorriso Real",
+            "category": "Clínica Odontológica",
+            "phone": "(19) 99123-4567",
+            "city": "Piracicaba",
+            "state": "SP",
+            "niche_slug": "clinicas-odontologicas",
+            "run_xray": False,
+        },
+    )
+    assert r_odonto.status_code == 200
+    odonto_id = int(r_odonto.json()["id"])
+
+    r_adv = agent_client.post(
+        "/api/leads",
+        json={
+            "title": "Silva & Mendes Advocacia",
+            "category": "Escritório de Advocacia",
+            "phone": "(19) 99777-8899",
+            "city": "Piracicaba",
+            "state": "SP",
+            "niche_slug": "escritorios-advocacia",
+            "run_xray": False,
+        },
+    )
+    assert r_adv.status_code == 200
+    adv_id = int(r_adv.json()["id"])
+
+    p_odonto = agent_client.post(
+        f"/api/agent/leads/{odonto_id}/generate-prototype",
+        json={"scope_override": "SISTEMA_SOB_MEDIDA"},
+    )
+    p_adv = agent_client.post(
+        f"/api/agent/leads/{adv_id}/generate-prototype",
+        json={},
+    )
+    assert p_odonto.status_code == 200
+    assert p_adv.status_code == 200
+
+    prev_odonto = agent_client.get(f"/api/agent/prototypes/{odonto_id}/preview").text
+    prev_adv = agent_client.get(f"/api/agent/prototypes/{adv_id}/preview").text
+
+    assert 'name="niche-theme" content="saude_estetica"' in prev_odonto
+    assert 'name="niche-theme" content="juridico_corporativo"' in prev_adv
+    assert "bg-[#F8FAFC]" in prev_odonto
+    assert "bg-[#0B111E]" in prev_adv
+    assert 'id="agendamento"' in prev_odonto
+    assert "simularReserva()" in prev_odonto
+    assert "nota fiscal" not in prev_odonto.lower()
+    assert "nota fiscal" not in prev_adv.lower()
+
+
+def test_list_agent_messages_returns_latest_and_echo_never_false_pauses_after_many_turns(agent_client: TestClient):
+    from app.database import append_agent_message, list_agent_messages
+
+    lead_id = _create_sample_lead(agent_client)
+    queue_id = agent_client.post(
+        "/api/outreach/enqueue", json={"lead_ids": [lead_id], "channels": ["whatsapp"]}
+    ).json()["queue_ids"][0]
+    conf = agent_client.post(f"/api/outreach/{queue_id}/confirm-send", json={}).json()
+    conv_id = conf["conversation"]["id"]
+
+    for idx in range(1, 16):
+        append_agent_message(conv_id, role="user", direction="inbound", content=f"msg cliente {idx}")
+        append_agent_message(conv_id, role="model", direction="outbound", content=f"msg agente {idx}")
+
+    latest_8 = list_agent_messages(conv_id, limit=8)
+    assert len(latest_8) == 8
+    assert latest_8[-1]["content"] == "msg agente 15"
+    assert [m["id"] for m in latest_8] == sorted(m["id"] for m in latest_8)
+
+    # Eco da 15ª mensagem não pode causar falsa auto-pausa
+    r_echo = agent_client.post(
+        "/api/agent/webhook?immediate=true",
+        json={
+            "EventType": "messages",
+            "message": {
+                "fromMe": True,
+                "wasSentByApi": False,
+                "isGroup": False,
+                "type": "text",
+                "chatid": "5519996109028@s.whatsapp.net",
+                "text": "msg agente 15",
+            },
+        },
+    )
+    assert r_echo.status_code == 200
+    assert r_echo.json()["ignored"] is True
+    assert r_echo.json()["reason"] == "from_me_recent_echo"
+    assert agent_client.get(f"/api/agent/conversations/{conv_id}").json()["conversation"]["status"] == "active"
+
+
+def test_pesquisa_dor_mode_accepts_tax_pain_extracts_insights_and_never_sells(agent_client: TestClient):
+    # Ativa modo pesquisa_dor
+    assert agent_client.put("/api/agent/settings", json={"agent_mode": "pesquisa_dor"}).status_code == 200
+
+    r_lead = agent_client.post(
+        "/api/leads",
+        json={
+            "title": "Contabilidade Silva & Associados",
+            "category": "Escritório de Contabilidade",
+            "phone": "(19) 99123-9988",
+            "city": "Piracicaba",
+            "state": "SP",
+            "niche_slug": "contabilidade-consultoria",
+            "run_xray": False,
+        },
+    )
+    assert r_lead.status_code == 200
+    lead_id = int(r_lead.json()["id"])
+
+    queue_id = agent_client.post(
+        "/api/outreach/enqueue", json={"lead_ids": [lead_id], "channels": ["whatsapp"]}
+    ).json()["queue_ids"][0]
+    conf = agent_client.post(f"/api/outreach/{queue_id}/confirm-send", json={}).json()
+    assert conf["conversation"]["conversation_mode"] == "pesquisa_dor"
+    assert "pesquisa" in conf["sent_message"].lower()
+
+    # Contador responde citando dor com nota fiscal, DAS e SPED (não deve disparar recusa fiscal nem venda)
+    r1 = agent_client.post(
+        "/api/agent/webhook?immediate=true",
+        json={
+            "EventType": "messages",
+            "message": {
+                "fromMe": False,
+                "isGroup": False,
+                "type": "text",
+                "chatid": "5519996109028@s.whatsapp.net",
+                "text": "Nossa maior dor hoje é cliente atrasando nota fiscal XML, guia DAS de imposto e SPED em cima da hora no WhatsApp",
+            },
+        },
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["ok"] is True
+    assert d1["action"] == "research_turn"
+    assert d1["mode"] == "pesquisa_dor"
+    assert "não fazemos" not in d1["reply"].lower()
+    assert "R$" not in d1["reply"]
+
+    # 2º turno de aprofundamento + 3º turno aceitando ver rascunho futuro
+    r2 = agent_client.post(
+        "/api/agent/webhook?immediate=true",
+        json={
+            "EventType": "messages",
+            "message": {
+                "fromMe": False,
+                "isGroup": False,
+                "type": "text",
+                "chatid": "5519996109028@s.whatsapp.net",
+                "text": "A equipe perde quase dois dias por semana cobrando documento no WhatsApp um por um",
+            },
+        },
+    )
+    assert r2.status_code == 200 and r2.json()["action"] == "research_turn"
+
+    r3 = agent_client.post(
+        "/api/agent/webhook?immediate=true",
+        json={
+            "EventType": "messages",
+            "message": {
+                "fromMe": False,
+                "isGroup": False,
+                "type": "text",
+                "chatid": "5519996109028@s.whatsapp.net",
+                "text": "Pode mandar sim quando tiver pronto",
+            },
+        },
+    )
+    assert r3.status_code == 200
+
+    insights = agent_client.get("/api/agent/research-insights").json()
+    assert insights["summary"]["total_conversations"] >= 1
+    assert insights["summary"]["abertura_positiva"] >= 1
+    row = insights["insights"][0]
+    assert row["lead_id"] == lead_id
+    assert "Atraso/falta de documentos e notas do cliente" in row["dores_categorias"]
+    assert "Cobrança de guias, impostos e vencimentos" in row["dores_categorias"]
+    assert "Atendimento repetitivo e dúvidas no WhatsApp" in row["dores_categorias"]
+
+
+def test_validacao_mvp_mode_captures_refinement_and_price_willingness(agent_client: TestClient):
+    r_lead = agent_client.post(
+        "/api/leads",
+        json={
+            "title": "Contábil Horizonte",
+            "category": "Contabilidade",
+            "phone": "(19) 99555-4433",
+            "city": "Limeira",
+            "state": "SP",
+            "niche_slug": "contabilidade-consultoria",
+            "run_xray": False,
+        },
+    )
+    lead_id = int(r_lead.json()["id"])
+    queue_id = agent_client.post(
+        "/api/outreach/enqueue", json={"lead_ids": [lead_id], "channels": ["whatsapp"], "mode": "validacao_mvp"}
+    ).json()["queue_ids"][0]
+    conf = agent_client.post(f"/api/outreach/{queue_id}/confirm-send", json={}).json()
+    conv_id = conf["conversation"]["id"]
+    assert conf["conversation"]["conversation_mode"] == "validacao_mvp"
+
+    r_neg = agent_client.post(
+        "/api/agent/webhook?immediate=true",
+        json={
+            "EventType": "messages",
+            "message": {
+                "fromMe": False,
+                "isGroup": False,
+                "type": "text",
+                "chatid": "5519996109028@s.whatsapp.net",
+                "text": "Ainda não atende porque falta alerta automático para cliente atrasado",
+            },
+        },
+    )
+    assert r_neg.status_code == 200
+    assert r_neg.json()["action"] == "mvp_validation_turn"
+    assert r_neg.json()["research_signals"]["mvp_validado"] is False
+    assert len(r_neg.json()["research_signals"]["feedback_lapidacao"]) == 1
+
+    r_pos = agent_client.post(
+        "/api/agent/webhook?immediate=true",
+        json={
+            "EventType": "messages",
+            "message": {
+                "fromMe": False,
+                "isGroup": False,
+                "type": "text",
+                "chatid": "5519996109028@s.whatsapp.net",
+                "text": "Se tiver esse alerta automático eu pagaria uns R$ 250 por mês tranquilo",
+            },
+        },
+    )
+    assert r_pos.status_code == 200
+    assert r_pos.json()["research_signals"]["mvp_validado"] is True
+    assert "250" in r_pos.json()["research_signals"]["preco_disposto_pagar"]
+    conv_detail = agent_client.get(f"/api/agent/conversations/{conv_id}").json()["conversation"]
+    assert conv_detail["collected_requirements"]["mvp_validado"] is True
+
+
+def test_ai_provider_strips_thinking_and_uses_active_models(monkeypatch):
+    import io
+    import json as pyjson
+    from app.services import ai_provider
+
+    monkeypatch.delenv("PAINEL_AI_OFFLINE", raising=False)
+    monkeypatch.setattr(
+        ai_provider,
+        "load_ai_keys",
+        lambda _p=None: {
+            "file_found": True,
+            "source_path": "mock",
+            "openrouter_keys": ["sk-or-v1-test"],
+            "nvidia_keys": ["nvapi-test"],
+            "gemini_keys": [],
+        },
+    )
+
+    called_models = []
+
+    class FakeResp:
+        def __init__(self, body_dict):
+            self._data = pyjson.dumps(body_dict).encode("utf-8")
+
+        def read(self):
+            return self._data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=10.0):
+        payload = pyjson.loads(req.data.decode("utf-8"))
+        called_models.append(payload["model"])
+        return FakeResp(
+            {"choices": [{"message": {"content": "<think>pensamento interno</think>\nOpa, tudo certo por aqui!"}}]}
+        )
+
+    monkeypatch.setattr(ai_provider.urllib.request, "urlopen", fake_urlopen)
+    reply, provider = ai_provider.call_llm_chat("sys", [{"role": "user", "content": "oi"}])
+    assert reply == "Opa, tudo certo por aqui!"
+    assert provider == "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
+    assert called_models == ["nvidia/nemotron-3.5-lightning-30b-a3b"]
+
+

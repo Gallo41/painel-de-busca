@@ -86,6 +86,13 @@ def get_ai_status(chave_path: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
+def _strip_thinking_blocks(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    return cleaned.strip()
+
+
 def _call_openai_compatible(
     url: str,
     api_key: str,
@@ -117,8 +124,9 @@ def _call_openai_compatible(
         choices = body.get("choices") or []
         if choices:
             content = (choices[0].get("message") or {}).get("content") or ""
-            if content and content.strip():
-                return content.strip()
+            cleaned = _strip_thinking_blocks(content)
+            if cleaned:
+                return cleaned
     return None
 
 
@@ -194,17 +202,42 @@ def call_llm_chat(
         try:
             res = _call_gemini_native(gkey, system_prompt, messages, temperature, max_tokens, timeout_sec)
             if res:
-                return res, "gemini:gemini-2.5-flash"
+                cleaned = _strip_thinking_blocks(res)
+                if cleaned:
+                    return cleaned, "gemini:gemini-2.5-flash"
         except Exception:
             continue
 
-    # 2. OpenRouter (modelos gratuitos validados em PT-BR com baixa latencia)
+    # 2. NVIDIA NIM API (baixa latencia em PT-BR; validada em ~0.6s-3.0s)
+    nv_candidates: List[Tuple[str, Optional[Dict[str, Any]]]] = [
+        ("nvidia/nemotron-3.5-lightning-30b-a3b", {"chat_template_kwargs": {"enable_thinking": False}}),
+        ("google/gemma-4-31b-it", None),
+    ]
+    for nv_key in keys["nvidia_keys"]:
+        for model, extra in nv_candidates:
+            try:
+                res = _call_openai_compatible(
+                    "https://integrate.api.nvidia.com/v1/chat/completions",
+                    nv_key,
+                    model,
+                    full_messages,
+                    temperature,
+                    max(max_tokens, 380),
+                    min(max(timeout_sec, 8.0), 10.0),
+                    extra_fields=extra,
+                )
+                if res:
+                    return res, f"nvidia:{model}"
+            except Exception:
+                continue
+
+    # 3. OpenRouter (modelos gratuitos ativos validados em PT-BR)
     or_candidates: List[Tuple[str, Optional[Dict[str, Any]]]] = [
         ("nvidia/nemotron-3.5-lightning:free", {"reasoning": {"effort": "none"}}),
-        ("dots-studio/dots-3-note-preview:free", None),
+        ("google/gemma-4-31b-it:free", None),
         ("openrouter/free", {"reasoning": {"effort": "none"}}),
     ]
-    for or_key in keys["openrouter_keys"][:1]:
+    for or_key in keys["openrouter_keys"]:
         for model, extra in or_candidates:
             try:
                 effective_tokens = max_tokens if extra else max(max_tokens, 450)
@@ -220,27 +253,6 @@ def call_llm_chat(
                 )
                 if res:
                     return res, f"openrouter:{model}"
-            except Exception:
-                continue
-
-    # 3. NVIDIA NIM API (backup conversacional validado)
-    nv_models = [
-        "meta/llama-3.2-90b-vision-instruct",
-    ]
-    for nv_key in keys["nvidia_keys"][:1]:
-        for model in nv_models:
-            try:
-                res = _call_openai_compatible(
-                    "https://integrate.api.nvidia.com/v1/chat/completions",
-                    nv_key,
-                    model,
-                    full_messages,
-                    temperature,
-                    max(max_tokens, 900),
-                    min(max(timeout_sec, 8.0), 12.0),
-                )
-                if res:
-                    return res, f"nvidia:{model}"
             except Exception:
                 continue
 

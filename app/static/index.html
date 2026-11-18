@@ -131,6 +131,8 @@
             </div>
             <div class="title-actions">
               <span class="stamp" id="stamp"></span>
+              <button class="btn btn-sm" type="button" onclick="openManualLeadModal()">+ Empresa</button>
+              <button class="btn btn-sm" type="button" onclick="openCsvImportModal()">Importar CSV</button>
               <button class="btn btn-sm" type="button" onclick="window.print()">Imprimir relatório</button>
               <a class="btn btn-sm" href="/api/outreach/export?format=csv" download>Baixar planilha</a>
             </div>
@@ -385,13 +387,15 @@
           <div id="view-analise-body"></div>
         </section>
 
-        <!-- ============ VISÃO: AGENTE WHATSAPP & FILA ============ -->        <section id="view-agente" class="view" hidden>
+        <!-- ============ VISÃO: AGENTE WHATSAPP & FILA ============ -->
+        <section id="view-agente" class="view" hidden>
           <div class="title-row">
             <div>
               <h1>🤖 Agente WhatsApp, Fila &amp; Protótipos IA</h1>
-              <p class="sub">Automação de negociação inspirada na skill Barbeiro, aprovação de preços no seu WhatsApp (+551999958516) e fábrica de protótipos.</p>
+              <p class="sub">Confirme leads para iniciar a negociação no WhatsApp, acompanhe as conversas, aprove preços (+55 19 9995-8516) e gere protótipos sob medida.</p>
             </div>
             <div class="title-actions">
+              <button class="btn btn-sm" type="button" onclick="refreshAgentViews()">Atualizar painel</button>
               <a href="#clientes" class="btn btn-sm">← Voltar para Clientes</a>
             </div>
           </div>

@@ -11,6 +11,9 @@ from app.database import (
     list_agent_messages,
     list_lead_prototypes,
     list_price_consultations,
+    list_research_insights,
+    normalize_agent_mode,
+    update_agent_conversation,
     update_agent_settings,
 )
 from app.models import (
@@ -69,7 +72,12 @@ def api_agent_confirm_queue_send(
 ) -> Dict[str, Any]:
     try:
         custom_msg = payload.custom_message if payload else None
-        return confirm_and_send_queue_item(queue_id=queue_id, custom_message=custom_msg)
+        conv_mode = payload.conversation_mode if payload else None
+        return confirm_and_send_queue_item(
+            queue_id=queue_id,
+            custom_message=custom_msg,
+            conversation_mode=conv_mode,
+        )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -130,6 +138,75 @@ def api_resume_conversation(conversation_id: int) -> Dict[str, Any]:
     if not updated:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
     return {"ok": True, "conversation": updated}
+
+
+@router.post("/conversations/{conversation_id}/mode")
+def api_set_conversation_mode(
+    conversation_id: int,
+    payload: ConversationControlRequest,
+) -> Dict[str, Any]:
+    mode = normalize_agent_mode(payload.conversation_mode, default="")
+    if not mode:
+        raise HTTPException(status_code=400, detail="conversation_mode inválido (use pesquisa_dor, validacao_mvp ou venda_comercial)")
+    updated = update_agent_conversation(
+        conversation_id=conversation_id,
+        conversation_mode=mode,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    return {"ok": True, "conversation": updated}
+
+
+@router.get("/research-insights")
+def api_list_research_insights(limit: int = Query(100, ge=1, le=500)) -> Dict[str, Any]:
+    convs = list_research_insights(limit=limit)
+    pain_counts: Dict[str, int] = {}
+    abertura_positiva = 0
+    mvp_validado = 0
+    items: List[Dict[str, Any]] = []
+
+    for c in convs:
+        reqs = c.get("collected_requirements") or {}
+        dores = list(reqs.get("dores_categorias") or [])
+        for d in dores:
+            pain_counts[d] = pain_counts.get(d, 0) + 1
+        if reqs.get("abertura_mvp") == "positiva":
+            abertura_positiva += 1
+        if reqs.get("mvp_validado") is True:
+            mvp_validado += 1
+        items.append(
+            {
+                "conversation_id": c["id"],
+                "lead_id": c["lead_id"],
+                "lead_title": c.get("lead_title") or f"Lead #{c['lead_id']}",
+                "lead_city": c.get("lead_city") or "",
+                "lead_niche": c.get("lead_niche") or "",
+                "conversation_mode": c.get("conversation_mode") or "pesquisa_dor",
+                "dores_categorias": dores,
+                "relatos_cliente": list(reqs.get("relatos_cliente") or []),
+                "turnos_pesquisa": int(reqs.get("turnos_pesquisa") or 0),
+                "abertura_mvp": reqs.get("abertura_mvp") or "",
+                "preco_disposto_pagar": reqs.get("preco_disposto_pagar") or "",
+                "feedback_lapidacao": list(reqs.get("feedback_lapidacao") or []),
+                "mvp_validado": reqs.get("mvp_validado"),
+                "updated_at": c.get("updated_at") or "",
+            }
+        )
+
+    sorted_pains = sorted(
+        [{"categoria": k, "count": v} for k, v in pain_counts.items()],
+        key=lambda x: (-x["count"], x["categoria"]),
+    )
+    return {
+        "summary": {
+            "total_conversations": len(items),
+            "with_pain_detected": sum(1 for it in items if it["dores_categorias"]),
+            "abertura_positiva": abertura_positiva,
+            "mvp_validado": mvp_validado,
+        },
+        "pain_counts": sorted_pains,
+        "insights": items,
+    }
 
 
 @router.get("/price-consultations")

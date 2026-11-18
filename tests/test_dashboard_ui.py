@@ -154,4 +154,31 @@ def test_dashboard_analysis_view_elements_present(client):
     assert "replenishQueueBatch" in r_js.text
 
 
+def test_dashboard_frontend_polish_tokens_and_controls(client):
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    html = r_index.text
+    assert "openManualLeadModal()" in html
+    assert "openCsvImportModal()" in html
+    assert "+ Empresa" in html
+    assert "Importar CSV" in html
+
+    r_css = client.get("/static/styles.css")
+    assert r_css.status_code == 200
+    assert "--surface-2" in r_css.text
+    assert "--accent-soft" in r_css.text
+    assert ".dossier-grid" in r_css.text
+    assert ".queue-msg-cell" in r_css.text
+    assert ".meta-dot-tag" in r_css.text
+
+    r_js = client.get("/static/app.js")
+    assert r_js.status_code == 200
+    assert "humanQueueStatus" in r_js.text
+    assert "humanConvStatus" in r_js.text
+    assert "formatPhoneDisplay" in r_js.text
+    assert "dossier-grid" in r_js.text
+    assert "queue-msg-cell" in r_js.text
+
+
+
 

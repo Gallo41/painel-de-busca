@@ -232,7 +232,7 @@ def generate_outreach_scripts(
         wpp_msg = (
             f"Oi, tudo bem? É da {title}?\n\n"
             f"Vi vocês aqui no Google em {city} e reparei que hoje quem pesquisa pelo serviço não acha um botão rápido pra chamar direto no WhatsApp. "
-            f"A gente ajuda empresas da região a puxar mais clientes particulares pro Whats sem perder procura pro concorrente.\n\n"
+            f"Nós ajudamos empresas a atrair clientes que procuram seus serviços no Google diretamente para o WhatsApp.\n\n"
             f"Vocês têm interesse em aumentar esses contatos ou a agenda já tá cheia?"
         )
         email_subject = f"Mais clientes do Google no WhatsApp para {title} ({city})"
@@ -289,8 +289,30 @@ def generate_outreach_scripts(
 
     ready_report = build_ready_report_for_lead(lead, xray_data, score_data)
 
+    hay_contab = f"{lead.get('niche_slug') or ''} {lead.get('category') or ''} {title}".lower()
+    if any(k in hay_contab for k in ("contab", "contador", "auditor", "fiscal", "contábil")):
+        wpp_research = (
+            f"Oi, tudo bem? É da {title}?\n\n"
+            f"Aqui é da região de {city} — a gente desenvolve sistemas e tá fazendo uma pesquisa rápida com escritórios de contabilidade "
+            f"(não é venda não). Qual é hoje a maior dor de cabeça de vocês na rotina contábil ou na troca de documentos com os clientes?"
+        )
+    else:
+        wpp_research = (
+            f"Oi, tudo bem? É da {title}?\n\n"
+            f"Tô fazendo uma pesquisa rápida com empresas aqui de {city} pra entender o que mais toma tempo na rotina ou no contato com clientes (sem venda nem compromisso). "
+            f"O que mais dá trabalho aí no dia a dia?"
+        )
+
+    wpp_mvp = (
+        f"Oi, tudo bem? Lembra que conversamos sobre a rotina da {title} aqui em {city}?\n\n"
+        f"Montamos um software bem enxuto focado naquele gargalo que os escritórios da região comentaram. "
+        f"Posso te mandar pra você ver se atende a necessidade de vocês e quanto faria sentido pagar por algo assim?"
+    )
+
     return {
         "whatsapp": wpp_msg,
+        "whatsapp_pesquisa": wpp_research,
+        "whatsapp_mvp": wpp_mvp,
         "whatsapp_url": wpp_url,
         "email_subject": email_subject,
         "email_body": email_body,

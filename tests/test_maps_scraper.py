@@ -64,3 +64,23 @@ def test_generate_sample_leads_for_niches():
     websites = [l.get("website", "") for l in leads]
     assert any(w == "" for w in websites)
     assert any("instagram.com" in w or "linktr.ee" in w for w in websites)
+
+
+def test_infer_niche_slug_from_row_handles_accents_and_avoids_leaks():
+    from app.services.maps_scraper import infer_niche_slug_from_row
+
+    assert (
+        infer_niche_slug_from_row(
+            {"title": "Campos Assessoria Contábil", "category": "Serviço de contabilidade"},
+            default_slug="geral",
+        )
+        == "contabilidade-consultoria"
+    )
+    assert (
+        infer_niche_slug_from_row(
+            {"title": "Dra. Maria Nutricionista", "category": "Nutricionista"},
+            default_slug="geral",
+        )
+        == "psicologia-fisioterapia"
+    )
+

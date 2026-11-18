@@ -66,6 +66,59 @@ function labelStatus(s) {
   return "⚪ Novo";
 }
 
+function formatPhoneDisplay(raw) {
+  if (!raw) return "";
+  const str = String(raw).trim();
+  if (str.includes("@lid")) {
+    const lidNum = str.split("@")[0];
+    return `ID WhatsApp (${lidNum})`;
+  }
+  const clean = str.split("@")[0];
+  let digits = clean.replace(/\D/g, "");
+  if (!digits) return str;
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith("55")) {
+    digits = "55" + digits;
+  }
+  if (digits.startsWith("55") && digits.length === 13) {
+    return `+55 (${digits.slice(2, 4)}) ${digits.slice(4, 9)}-${digits.slice(9)}`;
+  }
+  if (digits.startsWith("55") && digits.length === 12) {
+    return `+55 (${digits.slice(2, 4)}) ${digits.slice(4, 8)}-${digits.slice(8)}`;
+  }
+  return "+" + digits;
+}
+
+function humanQueueStatus(status) {
+  if (status === "ready") return { label: "Aguardando aprovação", cls: "warn" };
+  if (status === "sent") return { label: "1ª Msg Enviada", cls: "ok" };
+  if (status === "failed") return { label: "Falha no envio", cls: "err" };
+  if (status === "skipped") return { label: "Pulado", cls: "" };
+  return { label: status || "Na fila", cls: "" };
+}
+
+function humanConvStatus(status) {
+  if (status === "active") return { label: "Em negociação ativa", cls: "ok" };
+  if (status === "paused_by_human") return { label: "Pausado (Você assumiu)", cls: "warn" };
+  if (status === "awaiting_boss_price") return { label: "Aguardando seu preço", cls: "warn" };
+  if (status === "closed_won") return { label: "Negócio fechado", cls: "ok" };
+  if (status === "closed_lost") return { label: "Encerrado", cls: "err" };
+  return { label: status || "Ativa", cls: "" };
+}
+
+function humanConsultStatus(status) {
+  if (status === "pending") return { label: "Aguardando sua resposta", cls: "warn" };
+  if (status === "approved" || status === "forwarded") return { label: "Proposta enviada", cls: "ok" };
+  if (status === "replied") return { label: "Respondido", cls: "ok" };
+  return { label: status || "Pendente", cls: "" };
+}
+
+function humanAgentMode(mode) {
+  if (mode === "pesquisa_dor") return { label: "🔬 Etapa 1: Pesquisa Sutil de Dores", cls: "ok" };
+  if (mode === "validacao_mvp") return { label: "🧪 Etapa 3: Validação MVP & Preço", cls: "warn" };
+  return { label: "💰 Venda Comercial (Sites / Sistemas)", cls: "" };
+}
+
 function readyReportOf(l) {
   const rr = (l.outreach_scripts || {}).ready_report;
   if (rr && Array.isArray(rr.bullets)) return rr;
@@ -233,7 +286,7 @@ async function loadHealthAndStats() {
         const modeEl = $("agent-banner-mode");
         if (modeEl) {
           if (st.test_mode) {
-            modeEl.textContent = `Modo Teste: +${st.test_client_phone || "5519996109028"}`;
+            modeEl.textContent = `Modo Teste: ${formatPhoneDisplay(st.test_client_phone || "5519996109028")}`;
             modeEl.className = "agent-test-pill";
           } else {
             modeEl.textContent = "Modo Produção: Disparos Reais";
@@ -242,7 +295,7 @@ async function loadHealthAndStats() {
         }
         const bossEl = $("agent-banner-boss");
         if (bossEl) {
-          bossEl.textContent = `Chefe: +${st.boss_phone || "551999958516"}`;
+          bossEl.textContent = `Chefe: ${formatPhoneDisplay(st.boss_phone || "551999958516")}`;
         }
       })
       .catch(() => {});
@@ -643,12 +696,17 @@ function renderRows() {
       const rating = fmtRating(l.review_rating);
       const score = l.opportunity_score || 0;
       const stNorm = normStatus(l.lead_status);
+      const hasWpp = Boolean(waNumber(l));
+      const hasDomFree = Boolean(l.domain_available_br);
       return `
       <div class="row ${sel ? "selected" : ""} status-${stNorm} ${isContacted(l) ? "contacted" : ""}" role="option" aria-selected="${sel}" tabindex="0" data-id="${l.id}"
            onclick="selectLead(${l.id}, {overlay:true})" onkeydown="if(event.key==='Enter'){selectLead(${l.id}, {overlay:true})}">
         <div style="min-width:0">
-          <div class="name">${esc(l.title)}</div>
-          <div class="sub2">${esc(l.category || "Empresa")} · ${l.review_count ? fmtInt(l.review_count) + " avaliações" : "sem avaliações"}</div>
+          <div class="row-title-line">
+            <div class="name">${esc(l.title)}</div>
+          </div>
+          <div class="sub2">${esc(l.category || "Empresa")} · ${l.review_count ? fmtInt(l.review_count) + " aval." : "sem avaliações"}</div>
+          ${hasWpp || hasDomFree ? `<div class="row-tags">${hasWpp ? `<span class="meta-dot-tag ok">WhatsApp</span>` : ""}${hasDomFree ? `<span class="meta-dot-tag dom">.com.br livre</span>` : ""}</div>` : ""}
         </div>
         <div><span class="pill ${PILL_CLASS[offer]}">${SERVICE_LABELS[offer]}</span></div>
         <div class="cell-r num cell-note">${rating ? esc(rating) : '<span class="dash">—</span>'}</div>
@@ -820,22 +878,26 @@ function renderDetail() {
     )
     .join("");
 
+  const phoneDisplay = l.phone ? formatPhoneDisplay(l.phone) : (num ? formatPhoneDisplay(num) : "Sem telefone");
+  const safeSite = l.website && /^https?:\/\//i.test(l.website) ? l.website : (l.website ? `https://${l.website}` : "");
+
   body.innerHTML = `
     <div class="d-section">
       <button class="btn btn-sm d-back" type="button" onclick="closeDetailOverlay()">Voltar para a lista</button>
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+      <div class="d-head-row">
         <h2 class="d-title">${esc(l.title)}</h2>
         <span class="pill ${PILL_CLASS[offer]}">${SERVICE_LABELS[offer]}</span>
       </div>
       <div class="d-meta">${esc(l.category || "Empresa")} · ${esc(shortAddress(l.address))}</div>
-      <div class="d-meta">${l.phone ? esc(l.phone) : "Sem telefone"}${l.emails ? " · " + esc(l.emails) : ""}</div>
+      <div class="d-meta">${esc(phoneDisplay)}${l.emails ? " · " + esc(l.emails) : ""}</div>
+      ${safeSite ? `<div class="d-meta">Site: <a class="d-link" href="${esc(safeSite)}" target="_blank" rel="noopener noreferrer">${esc(l.website)}</a></div>` : ""}
     </div>
 
     ${renderDecisionButtonsHtml(l)}
 
     <div class="d-section">
       <div class="d-label">O que vender</div>
-      <div class="sell"><span class="sell-what">${esc(rr.what_to_sell)}</span><span class="sell-ticket">${esc(rr.ticket_range)}</span></div>
+      <div class="sell"><span class="sell-what">${esc(SERVICE_LONG[rr.what_to_sell] || rr.what_to_sell)}</span><span class="sell-ticket">${esc(rr.ticket_range)}</span></div>
       ${rr.executive_pitch ? `<p class="sell-pitch">${esc(rr.executive_pitch)}</p>` : ""}
     </div>
 
@@ -1168,35 +1230,45 @@ async function refreshAgentViews() {
 }
 
 async function buildAgentFullDashboardHtml() {
-  const [settingsBundle, items, convs, consultations] = await Promise.all([
+  const [settingsBundle, items, convs, consultations, researchBundle] = await Promise.all([
     fetch("/api/agent/settings").then((r) => r.json()).catch(() => ({})),
     fetch("/api/outreach/queue").then((r) => r.json()).catch(() => []),
     fetch("/api/agent/conversations").then((r) => r.json()).catch(() => []),
     fetch("/api/agent/price-consultations").then((r) => r.json()).catch(() => []),
+    fetch("/api/agent/research-insights").then((r) => r.json()).catch(() => ({})),
   ]);
 
   const st = settingsBundle.settings || {
     test_mode: true,
     auto_prepare_queue: true,
     auto_prepare_batch_size: 20,
+    agent_mode: "venda_comercial",
     boss_phone: "551999958516",
     test_client_phone: "5519996109028",
   };
+  const currentAgentMode = st.agent_mode || "venda_comercial";
   const ai = settingsBundle.ai_status || {};
   const bridge = settingsBundle.bridge || {};
   const visibleItems = (items || []).filter((i) => i.status !== "skipped");
   const readyCount = visibleItems.filter((i) => i.status === "ready").length;
   const batchTarget = Number(st.auto_prepare_batch_size || 20);
+  const researchSummary = researchBundle.summary || {};
+  const painCounts = researchBundle.pain_counts || [];
+  const insights = researchBundle.insights || [];
 
   const qrBlock = bridge.qr_data_url
     ? `<div class="agent-qr-box">
          <div><strong>Escaneie o QR Code com o WhatsApp do Agente:</strong></div>
-         <img src="${esc(bridge.qr_data_url)}" alt="QR Code WhatsApp" style="width:170px;height:170px;border-radius:8px;margin-top:6px;background:#fff;padding:6px;" />
+         <img src="${esc(bridge.qr_data_url)}" alt="QR Code WhatsApp" class="agent-qr-img" />
        </div>`
-    : `<div class="meta">Bridge WhatsApp: <strong>${bridge.connected ? "🟢 Conectado (" + esc(bridge.phone || "Online") + ")" : "⚪ Aguardando conexão QR (`cd whatsapp_bridge && npm start`)"}</strong> · IA (chave.env): <strong>${esc((ai.active_providers || ["Pronto"]).join(", "))}</strong></div>`;
+    : `<div class="agent-status-bar">
+         <span>Bridge WhatsApp: <strong>${bridge.connected ? "🟢 Conectado (" + esc(formatPhoneDisplay(bridge.phone || "Online")) + ")" : "⚪ Aguardando conexão QR (cd whatsapp_bridge && npm start)"}</strong></span>
+         <span>·</span>
+         <span>IA (chave.env): <strong>${esc((ai.active_providers || ["Pronto"]).join(", "))}</strong></span>
+       </div>`;
 
   const queueRowsHtml = visibleItems.length
-    ? `<table class="table-leads">
+    ? `<div class="an-tablewrap"><table class="table-leads">
         <thead>
           <tr>
             <th>Empresa</th>
@@ -1209,20 +1281,21 @@ async function buildAgentFullDashboardHtml() {
         <tbody>${visibleItems
           .map((it) => {
             const destLabel = st.test_mode
-              ? `🧪 Teste: ${esc(st.test_client_phone)} (Lead: ${esc(it.recipient)})`
-              : `🚀 Real: ${esc(it.recipient)}`;
+              ? `🧪 Teste: ${esc(formatPhoneDisplay(st.test_client_phone))} (Lead: ${esc(formatPhoneDisplay(it.recipient))})`
+              : `🚀 Real: ${esc(formatPhoneDisplay(it.recipient))}`;
             const canSend = it.status === "ready" || it.status === "failed";
+            const qBadge = humanQueueStatus(it.status);
             const rk = ((it.diagnostic_context || {}).ranking) || null;
             const rkBadge = rk
-              ? `<div class="meta" style="margin-top:2px"><span class="pain-tag">Tier ${esc(rk.tier)} · Nota ${esc(rk.score)}</span> ${esc(rk.price_alvo || "")}</div>`
+              ? `<div class="meta" style="margin-top:4px"><span class="pain-tag">Tier ${esc(rk.tier)} · Nota ${esc(rk.score)}</span> ${esc(rk.price_alvo || "")}</div>`
               : "";
             return `<tr>
               <td><strong>${esc(it.lead_title || "Empresa #" + it.lead_id)}</strong><br/><span class="meta">${esc(it.lead_city || "")}</span>${rkBadge}</td>
-              <td>${esc(it.channel)}<br/><span class="meta">${destLabel}</span></td>
-              <td><span class="pain-tag">${esc(it.status)}</span></td>
-              <td style="white-space:pre-wrap;max-width:340px;font-size:12px">${esc(it.message_body)}</td>
+              <td><strong>${esc(String(it.channel || "whatsapp").toUpperCase())}</strong><br/><span class="meta">${destLabel}</span></td>
+              <td><span class="embedded-pill ${qBadge.cls}">${esc(qBadge.label)}</span></td>
+              <td><div class="queue-msg-cell">${esc(it.message_body)}</div></td>
               <td>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <div class="queue-actions-cell">
                   <button class="btn btn-sm ${canSend ? "btn-primary" : ""}" type="button" onclick="confirmAndSendQueueItem(${it.id})">
                     ${it.status === "sent" ? "Reenviar 1ª Msg" : "✅ Confirmar e Iniciar"}
                   </button>
@@ -1236,7 +1309,7 @@ async function buildAgentFullDashboardHtml() {
             </tr>`;
           })
           .join("")}</tbody>
-      </table>`
+      </table></div>`
     : `<div class="empty"><strong>A fila está vazia.</strong>Clique em “🔄 Puxar lote (até ${batchTarget})” acima ou use a aba <a href="#analise">Análise de Leads</a>.</div>`;
 
   const convRowsHtml = (convs || []).length
@@ -1244,14 +1317,15 @@ async function buildAgentFullDashboardHtml() {
         ${convs
           .map((c) => {
             const isPaused = c.status === "paused_by_human";
+            const cBadge = humanConvStatus(c.status);
             return `<div class="agent-conv-card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="agent-conv-head">
                 <div>
                   <strong>#${c.id} · ${esc(c.lead_title || "Lead #" + c.lead_id)}</strong>
-                  <span class="meta">(${esc(c.chatid)} · ${c.is_test_session ? "🧪 Sessão de Teste" : "🚀 Cliente Real"})</span>
+                  <span class="meta">(${esc(formatPhoneDisplay(c.chatid))} · ${c.is_test_session ? "🧪 Sessão de Teste" : "🚀 Cliente Real"})</span>
                 </div>
-                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                  <span class="pain-tag">${esc(c.status)}</span>
+                <div class="agent-conv-actions">
+                  <span class="embedded-pill ${cBadge.cls}">${esc(cBadge.label)}</span>
                   ${
                     c.approved_price_text
                       ? `<span class="embedded-pill ok">Preço aprovado: ${esc(c.approved_price_text)}</span>`
@@ -1265,57 +1339,109 @@ async function buildAgentFullDashboardHtml() {
                   <button class="btn btn-sm" type="button" onclick="generatePrototypeFromCard(${c.lead_id})">🎨 Protótipo IA</button>
                   ${
                     c.has_prototype
-                      ? `<a class="btn btn-sm btn-primary" href="/api/agent/prototypes/${c.lead_id}/preview" target="_blank">Abrir Preview</a>`
+                      ? `<a class="btn btn-sm btn-primary" href="/api/agent/prototypes/${c.lead_id}/preview" target="_blank" rel="noopener noreferrer">Abrir Preview</a>`
                       : ""
                   }
                 </div>
               </div>
-              <div class="agent-sim-row" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
-                <input id="sim-client-msg-${c.id}" type="text" placeholder="Simular resposta do cliente (ex: Quanto custa uma LP? / Fechado, pode montar)..." style="flex:1;min-width:220px;" />
+              <div class="agent-sim-row">
+                <input id="sim-client-msg-${c.id}" type="text" placeholder="Simular resposta do cliente (ex: Quanto custa uma LP? / Fechado, pode montar)..." />
                 <button class="btn btn-sm" type="button" onclick="simulateWebhookMessage('${esc(c.chatid)}', 'sim-client-msg-${c.id}')">Enviar como Cliente</button>
               </div>
             </div>`;
           })
           .join("")}
       </div>`
-    : `<div class="meta" style="padding:8px 0">Nenhuma conversa ativa ainda. Confirme um item na fila acima para disparar a 1ª mensagem e iniciar a negociação!</div>`;
+    : `<div class="empty"><strong>Nenhuma conversa ativa ainda.</strong>Confirme um item na fila acima para disparar a 1ª mensagem e iniciar a negociação.</div>`;
+
+  const researchInsightsHtml = insights.length || painCounts.length
+    ? `<div class="agent-consult-block" style="margin-top:16px">
+        <div class="agent-section-bar">
+          <div class="d-label" style="margin:0">🔬 3. Dores Mapeadas na Pesquisa (Insumo pro MVP — Passo 2)</div>
+          <span class="meta">${esc(researchSummary.total_conversations || insights.length)} conversa(s) · ${esc(researchSummary.abertura_positiva || 0)} abertura(s) pro MVP · ${esc(researchSummary.mvp_validado || 0)} validado(s)</span>
+        </div>
+        ${
+          painCounts.length
+            ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                ${painCounts
+                  .map((p) => `<span class="embedded-pill ok">${esc(p.categoria)}: <strong>${esc(p.count)}</strong></span>`)
+                  .join("")}
+              </div>`
+            : ""
+        }
+        <div class="agent-conv-list">
+          ${insights
+            .slice(0, 10)
+            .map((it) => {
+              const modeInfo = humanAgentMode(it.conversation_mode);
+              const dores = (it.dores_categorias || []).join(" · ") || "Sem categoria detectada ainda";
+              const relatos = (it.relatos_cliente || []).slice(-2).map((r) => `"${esc(r)}"`).join(" | ");
+              return `<div class="agent-conv-card">
+                <div class="agent-conv-head">
+                  <div><strong>${esc(it.lead_title)}</strong> <span class="meta">(${esc(it.lead_city || "")})</span></div>
+                  <div class="agent-conv-actions">
+                    <span class="embedded-pill ${modeInfo.cls}">${esc(modeInfo.label)}</span>
+                    ${it.abertura_mvp ? `<span class="embedded-pill ${it.abertura_mvp === "positiva" ? "ok" : "warn"}">Abertura MVP: ${esc(it.abertura_mvp)}</span>` : ""}
+                    ${it.preco_disposto_pagar ? `<span class="embedded-pill ok">Pagaria: ${esc(it.preco_disposto_pagar)}</span>` : ""}
+                  </div>
+                </div>
+                <div class="d-meta" style="margin-top:4px"><strong>Dores:</strong> ${esc(dores)}</div>
+                ${relatos ? `<div class="meta" style="margin-top:4px"><strong>Relatos:</strong> ${relatos}</div>` : ""}
+                ${(it.feedback_lapidacao || []).length ? `<div class="meta" style="margin-top:4px"><strong>Lapidação MVP:</strong> ${esc(it.feedback_lapidacao.join(" | "))}</div>` : ""}
+              </div>`;
+            })
+            .join("")}
+        </div>
+      </div>`
+    : `<div class="agent-consult-block" style="margin-top:16px">
+        <div class="d-label">🔬 3. Dores Mapeadas na Pesquisa (Insumo pro MVP — Passo 2)</div>
+        <div class="empty"><strong>Nenhuma dor registrada ainda.</strong>Assim que os escritórios responderem no modo Pesquisa Sutil, as dores e relatos aparecem agrupados aqui para guiar o MVP.</div>
+      </div>`;
 
   const pendingConsultsHtml = (consultations || []).length
-    ? `<div style="margin-top:12px">
-        <div class="d-label">Consultas de Preço enviadas para seu WhatsApp (+${esc(st.boss_phone)})</div>
+    ? `<div class="agent-consult-block">
+        <div class="d-label">Consultas de Preço enviadas para seu WhatsApp (${esc(formatPhoneDisplay(st.boss_phone))})</div>
         ${consultations
           .slice(0, 5)
-          .map(
-            (p) => `<div class="agent-conv-card" style="margin-top:6px">
-              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          .map((p) => {
+            const pBadge = humanConsultStatus(p.status);
+            return `<div class="agent-conv-card agent-consult-card">
+              <div class="agent-conv-head">
                 <div><strong>Consulta #${p.id} · ${esc(p.lead_title || "Lead #" + p.lead_id)}</strong> — Pedido: <em>"${esc(p.client_summary)}"</em></div>
-                <span class="pain-tag">${esc(p.status)}</span>
+                <span class="embedded-pill ${pBadge.cls}">${esc(pBadge.label)}</span>
               </div>
-              <div class="meta" style="margin-top:4px">Faixa: ${esc(p.price_range_text)} · Sugestão do Agente: <strong>R$ ${Math.round((p.suggested_price_cents || 0) / 100)}</strong> ${p.boss_reply_text ? "· Aprovado: <strong>" + esc(p.boss_reply_text) + "</strong>" : ""}</div>
-              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
-                <input id="boss-reply-${p.id}" type="text" placeholder="Responder preço como Chefe (ex: R$ 1.350 em 3x)..." style="flex:1;min-width:200px;" />
+              <div class="d-meta">Faixa: ${esc(p.price_range_text)} · Sugestão do Agente: <strong>R$ ${Math.round((p.suggested_price_cents || 0) / 100)}</strong> ${p.boss_reply_text ? "· Aprovado: <strong>" + esc(p.boss_reply_text) + "</strong>" : ""}</div>
+              <div class="agent-sim-row">
+                <input id="boss-reply-${p.id}" type="text" placeholder="Responder preço como Chefe (ex: R$ 1.350 em 3x)..." />
                 <button class="btn btn-sm btn-primary" type="button" onclick="approvePriceFromModal(${p.id})">Aprovar e Enviar Proposta ao Cliente</button>
               </div>
-            </div>`
-          )
+            </div>`;
+          })
           .join("")}
       </div>`
     : "";
 
   return `
-    <div class="agent-control-box" style="padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
-        <div>
+    <div class="agent-control-box">
+      <div class="agent-control-top">
+        <div class="agent-mode-summary">
           <strong>Modo Atual de Disparo:</strong>
-          <span class="embedded-pill ${st.test_mode ? "warn" : "ok"}" style="margin-left:6px">
-            ${st.test_mode ? "🧪 MODO TESTE (Envia só para +" + esc(st.test_client_phone) + ")" : "🚀 MODO PRODUÇÃO (Envia para o WhatsApp real dos clientes)"}
+          <span class="embedded-pill ${st.test_mode ? "warn" : "ok"}">
+            ${st.test_mode ? "🧪 MODO TESTE (Envia só para " + esc(formatPhoneDisplay(st.test_client_phone)) + ")" : "🚀 MODO PRODUÇÃO (Envia para o WhatsApp real dos clientes)"}
           </span>
         </div>
         <button class="btn btn-sm ${st.test_mode ? "btn-primary" : ""}" type="button" onclick="toggleAgentTestMode(${!st.test_mode})">
           ${st.test_mode ? "✅ Aprovar e Virar para Produção (Clientes Reais)" : "Voltar para Modo Teste"}
         </button>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;align-items:end;margin-bottom:8px;">
+      <div class="agent-config-grid">
+        <label class="field"><span>Modo da IA de Conversa</span>
+          <select id="cfg-agent-mode" onchange="changeAgentMode(this.value)">
+            <option value="pesquisa_dor" ${currentAgentMode === "pesquisa_dor" ? "selected" : ""}>🔬 Etapa 1: Pesquisa Sutil de Dores (Sem Venda)</option>
+            <option value="validacao_mvp" ${currentAgentMode === "validacao_mvp" ? "selected" : ""}>🧪 Etapa 3: Validação Sutil de MVP &amp; Preço</option>
+            <option value="venda_comercial" ${currentAgentMode === "venda_comercial" ? "selected" : ""}>💰 Venda Comercial Direta (Sites / Sistemas)</option>
+          </select>
+        </label>
         <label class="field"><span>Seu WhatsApp Chefe (Preços/Avisos)</span>
           <input id="cfg-boss-phone" type="text" value="${esc(st.boss_phone || "551999958516")}" />
         </label>
@@ -1331,9 +1457,10 @@ async function buildAgentFullDashboardHtml() {
       </label>
     </div>
 
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+    <div class="agent-section-bar">
       <div class="d-label" style="margin:0">1. Fila de Aprovação (${visibleItems.length} na fila · ${readyCount} aguardando sua aprovação)</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="agent-section-actions">
+        <button class="btn btn-sm" type="button" onclick="prepareAccountingResearchBatch(${batchTarget})" title="Prepara lote de contabilidades na fila com abordagem sutil de pesquisa (sem enviar)">📋 Preparar Lote Contabilidades (Pesquisa)</button>
         ${
           readyCount < batchTarget
             ? `<button class="btn btn-sm" type="button" onclick="replenishQueueBatch(${batchTarget})">🔄 Puxar lote (até ${batchTarget})</button>`
@@ -1348,12 +1475,38 @@ async function buildAgentFullDashboardHtml() {
     </div>
     ${queueRowsHtml}
 
-    <div style="margin-top:18px">
-      <div class="d-label">2. Conversas em Negociação &amp; Handoff Humano (90%)</div>
-      ${convRowsHtml}
-      ${pendingConsultsHtml}
+    <div class="agent-section-bar">
+      <div class="d-label" style="margin:0">2. Conversas em Negociação &amp; Handoff Humano (90%)</div>
     </div>
+    ${convRowsHtml}
+    ${pendingConsultsHtml}
+    ${researchInsightsHtml}
   `;
+}
+
+async function changeAgentMode(mode) {
+  await fetch("/api/agent/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent_mode: mode }),
+  });
+  await refreshAgentViews();
+}
+
+async function prepareAccountingResearchBatch(batchSize) {
+  await fetch("/api/outreach/prepare-batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      day: 1,
+      per_day: batchSize || 20,
+      segment: "contabilidade",
+      tiers: ["A", "B", "C", "D"],
+      only_missing_to_target: false,
+      mode: "pesquisa_dor",
+    }),
+  });
+  await refreshAgentViews();
 }
 
 async function toggleAgentTestMode(newTestMode) {
@@ -1504,10 +1657,10 @@ async function openLeadModal(leadId) {
 
   const cell = (title, html) => `<div class="embedded-box" style="margin-top:0"><strong>${title}</strong><br/>${html}</div>`;
   $("modal-lead-body").innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:24px">
+    <div class="dossier-grid">
       <div>
         <div class="section-bar">Diagnóstico técnico</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="dossier-xray-grid">
           ${cell("google.com/maps", `Nota ${esc(fmtRating(l.review_rating) || "—")} (${fmtInt(l.review_count)} avaliações)<br/>${esc(l.category || "")}`)}
           ${cell("casadosdados / CNPJ", `CNPJ: ${esc(l.cnpj || "não informado")}<br/>Abertura: ${esc(l.opened_date || "não informada")}`)}
           ${cell("registro.br", `${esc(l.suggested_domain)}<br/><strong>${l.domain_available_br ? "Livre para registro" : "Já registrado"}</strong>`)}
@@ -1795,5 +1948,8 @@ window.approvePriceFromModal = approvePriceFromModal;
 window.generatePrototypeFromCard = generatePrototypeFromCard;
 window.renderAgentDashboardView = renderAgentDashboardView;
 window.refreshAgentViews = refreshAgentViews;
+window.formatPhoneDisplay = formatPhoneDisplay;
+window.humanQueueStatus = humanQueueStatus;
+window.humanConvStatus = humanConvStatus;
 
 window.addEventListener("DOMContentLoaded", initDashboard);

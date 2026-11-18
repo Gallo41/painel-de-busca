@@ -7,9 +7,11 @@ from fastapi.responses import PlainTextResponse
 from app.database import (
     claim_next_outreach,
     enqueue_outreach,
+    get_agent_settings,
     get_lead,
     list_leads,
     list_outreach_queue,
+    normalize_agent_mode,
     update_outreach_status,
 )
 from app.models import (
@@ -32,24 +34,38 @@ def api_enqueue_outreach(payload: OutreachEnqueueRequest) -> Dict[str, Any]:
     personalizados pelo Raio-X e o contexto diagnóstico completo para consumo por bots futuros.
     """
     queue_ids: List[int] = []
+    settings = get_agent_settings()
+    effective_mode = normalize_agent_mode(
+        payload.mode or settings.get("agent_mode"),
+        default="venda_comercial",
+    )
     for lid in payload.lead_ids:
         lead = get_lead(lid)
         if not lead:
             continue
         scripts = lead.get("outreach_scripts") or {}
-        diag_ctx = scripts.get("automation_payload") or {
-            "primary_pain": lead.get("primary_pain"),
-            "recommended_service": lead.get("recommended_service"),
-            "opportunity_score": lead.get("opportunity_score"),
-            "suggested_domain": lead.get("suggested_domain"),
-        }
+        diag_ctx = dict(
+            scripts.get("automation_payload")
+            or {
+                "primary_pain": lead.get("primary_pain"),
+                "recommended_service": lead.get("recommended_service"),
+                "opportunity_score": lead.get("opportunity_score"),
+                "suggested_domain": lead.get("suggested_domain"),
+            }
+        )
+        diag_ctx["agent_mode"] = effective_mode
 
         for ch in payload.channels:
             ch_clean = ch.strip().lower()
             if ch_clean == "whatsapp":
                 recipient = lead.get("whatsapp_clean") or lead.get("phone") or ""
                 subject = ""
-                body = scripts.get("whatsapp") or ""
+                if effective_mode == "pesquisa_dor":
+                    body = scripts.get("whatsapp_pesquisa") or scripts.get("whatsapp") or ""
+                elif effective_mode == "validacao_mvp":
+                    body = scripts.get("whatsapp_mvp") or scripts.get("whatsapp") or ""
+                else:
+                    body = scripts.get("whatsapp") or ""
             elif ch_clean == "email":
                 recipient = (lead.get("emails") or "").split(",")[0].strip()
                 subject = scripts.get("email_subject") or f"Diagnóstico Digital - {lead.get('title')}"
@@ -72,7 +88,7 @@ def api_enqueue_outreach(payload: OutreachEnqueueRequest) -> Dict[str, Any]:
             )
             queue_ids.append(qid)
 
-    return {"enqueued_count": len(queue_ids), "queue_ids": queue_ids}
+    return {"enqueued_count": len(queue_ids), "queue_ids": queue_ids, "mode": effective_mode}
 
 
 @router.post("/prepare-batch")
@@ -88,6 +104,7 @@ def api_prepare_outreach_batch(payload: Optional[QueuePrepareBatchRequest] = Non
         segment=req.segment,
         tiers=req.tiers,
         only_missing_to_target=req.only_missing_to_target,
+        mode=req.mode,
     )
 
 
@@ -138,7 +155,12 @@ def api_confirm_and_send_outreach_item(
     """
     try:
         custom_msg = payload.custom_message if payload else None
-        return confirm_and_send_queue_item(queue_id=queue_id, custom_message=custom_msg)
+        conv_mode = payload.conversation_mode if payload else None
+        return confirm_and_send_queue_item(
+            queue_id=queue_id,
+            custom_message=custom_msg,
+            conversation_mode=conv_mode,
+        )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 

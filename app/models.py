@@ -46,6 +46,7 @@ class OutreachEnqueueRequest(BaseModel):
     lead_ids: List[int]
     channels: List[str] = Field(default_factory=lambda: ["whatsapp"])
     scheduled_for: Optional[str] = None
+    mode: Optional[str] = Field(None, description="'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
 
 
 class QueuePrepareBatchRequest(BaseModel):
@@ -57,6 +58,7 @@ class QueuePrepareBatchRequest(BaseModel):
         False,
         description="Se True, apenas completa a fila até atingir `per_day` itens ready",
     )
+    mode: Optional[str] = Field(None, description="'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
 
 
 class OutreachClaimRequest(BaseModel):
@@ -84,10 +86,12 @@ class AgentSettingsUpdate(BaseModel):
     uazapi_token: Optional[str] = None
     debounce_seconds: Optional[float] = Field(None, ge=0.0, le=30.0)
     pause_minutes_on_human: Optional[int] = Field(None, ge=1, le=10080)
+    agent_mode: Optional[str] = Field(None, description="'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
 
 
 class QueueConfirmSendRequest(BaseModel):
     custom_message: Optional[str] = None
+    conversation_mode: Optional[str] = None
 
 
 class AgentWebhookPayload(BaseModel):
@@ -99,6 +103,7 @@ class AgentWebhookPayload(BaseModel):
 class ConversationControlRequest(BaseModel):
     reason: Optional[str] = "intervencao_manual_painel"
     pause_minutes: Optional[int] = None
+    conversation_mode: Optional[str] = None
 
 
 class BossManualReplyRequest(BaseModel):

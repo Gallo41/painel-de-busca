@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import unicodedata
 import urllib.request
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -90,6 +91,15 @@ FALLBACK_CITY_COORDS: Dict[str, tuple] = {
     "piracicaba": (-22.7253, -47.6492, (-22.82, -22.62, -47.75, -47.55)),
     "limeira": (-22.5641, -47.4014, (-22.65, -22.48, -47.48, -47.32)),
     "americana": (-22.7374, -47.3336, (-22.80, -22.68, -47.40, -47.26)),
+    "santa barbara d'oeste": (-22.7556, -47.4143, (-22.82, -22.70, -47.48, -47.34)),
+    "santa bárbara d'oeste": (-22.7556, -47.4143, (-22.82, -22.70, -47.48, -47.34)),
+    "rio claro": (-22.4149, -47.5651, (-22.48, -22.35, -47.63, -47.50)),
+    "capivari": (-22.9974, -47.5076, (-23.05, -22.95, -47.56, -47.45)),
+    "sao pedro": (-22.5486, -47.9140, (-22.60, -22.50, -47.97, -47.86)),
+    "são pedro": (-22.5486, -47.9140, (-22.60, -22.50, -47.97, -47.86)),
+    "saltinho": (-22.8465, -47.6769, (-22.88, -22.81, -47.71, -47.64)),
+    "charqueada": (-22.5097, -47.7781, (-22.55, -22.47, -47.82, -47.73)),
+    "rio das pedras": (-22.8427, -47.6061, (-22.88, -22.80, -47.65, -47.56)),
     "indaiatuba": (-23.0903, -47.2181, (-23.16, -23.02, -47.30, -47.14)),
     "jundiai": (-23.1857, -46.8978, (-23.26, -23.10, -46.98, -46.80)),
     "jundiaí": (-23.1857, -46.8978, (-23.26, -23.10, -46.98, -46.80)),
@@ -180,9 +190,10 @@ def build_keywords_for_job(
     place = f"{city.strip()} {state.strip()}".strip()
     niches = get_niches_by_slugs(niche_slugs)
     keywords: List[str] = []
+    terms_limit = 4 if len(niches) == 1 else 2
     for n in niches:
-        # Pega os 2 principais termos de cada nicho selecionado para evitar excesso de queries
-        for term in n.get("search_terms", [])[:2]:
+        # Quando apenas 1 nicho é escolhido, cobre até 4 termos de busca; em vários nichos usa os 2 principais
+        for term in n.get("search_terms", [])[:terms_limit]:
             kw = f"{term} em {place}"
             if kw not in keywords:
                 keywords.append(kw)
@@ -239,31 +250,38 @@ def parse_csv_content_to_leads(
     return leads
 
 
+def _strip_accents_lower(val: Any) -> str:
+    norm = unicodedata.normalize("NFKD", str(val or ""))
+    return "".join(c for c in norm if not unicodedata.combining(c)).lower()
+
+
 def infer_niche_slug_from_row(row: Dict[str, Any], default_slug: str = "geral") -> str:
-    text = " ".join(
-        [
-            str(row.get("category") or ""),
-            str(row.get("title") or ""),
-            str(row.get("input_id") or ""),
-        ]
-    ).lower()
+    text = _strip_accents_lower(
+        " ".join(
+            [
+                str(row.get("category") or ""),
+                str(row.get("title") or ""),
+                str(row.get("input_id") or ""),
+            ]
+        )
+    )
     if any(k in text for k in ("dent", "odonto", "ortodont", "implant")):
         return "clinicas-odontologicas"
-    if any(k in text for k in ("advog", "advocacia", "jurídic", "juridic")):
+    if any(k in text for k in ("advog", "advocacia", "juridic")):
         return "escritorios-advocacia"
-    if any(k in text for k in ("imobil", "corretor", "construt", "imóve", "imove")):
+    if any(k in text for k in ("imobil", "corretor", "construt", "imove")):
         return "imobiliarias-corretores"
-    if any(k in text for k in ("psicolog", "fisioter")):
+    if any(k in text for k in ("psicolog", "fisioter", "nutri", "fono", "terap")):
         return "psicologia-fisioterapia"
-    if any(k in text for k in ("estétic", "estetic", "harmoniz", "dermat", "médic", "medic")):
+    if any(k in text for k in ("estetic", "harmoniz", "dermat", "medic")):
         return "clinicas-medicas-estetica"
     if any(k in text for k in ("veterin", "pet shop", "petshop")):
         return "clinicas-veterinarias-pet"
-    if any(k in text for k in ("contab", "contador", "auditor", "consultor")):
+    if any(k in text for k in ("contab", "contador", "auditor", "bpo financeiro", "assessoria fiscal", "tribut", "fiscal", "consultor")):
         return "contabilidade-consultoria"
     if any(k in text for k in ("arquitet", "engenhar", "solar")):
         return "arquitetura-engenharia-solar"
-    if any(k in text for k in ("oficina", "mecânic", "mecanic", "automot", "funilar")):
+    if any(k in text for k in ("oficina", "mecanic", "automot", "funilar")):
         return "oficinas-estetica-automotiva"
     if any(k in text for k in ("ar condicionado", "dedetiz", "climatiz", "reparo")):
         return "climatizacao-dedetizacao-reparos"
@@ -271,6 +289,8 @@ def infer_niche_slug_from_row(row: Dict[str, Any], default_slug: str = "geral") 
         return "academias-studios-pilates"
     if any(k in text for k in ("restaurante", "buffet", "evento")):
         return "restaurantes-buffets-eventos"
+    if any(k in text for k in ("barbear", "salao de beleza")):
+        return "geral"
     return default_slug
 
 
@@ -335,60 +355,73 @@ def run_live_maps_scrape(
     grid_size: int = 1,
     include_socials: bool = True,
     job_id: Optional[int] = None,
-    max_poll_seconds: int = 35,
+    max_poll_seconds: int = 120,
 ) -> List[Dict[str, Any]]:
     """
     Executa a busca REAL usando o motor Docker gosom/google-maps-scraper (porta 8080):
     1. Coleta imediatamente todos os resultados reais já concluídos no container para a cidade.
-    2. Se houver termos/nichos ainda não varridos no container para aquela cidade, dispara o job
-       no Docker e aguarda a conclusão real do Chromium headless.
+    2. Se houver termos/nichos ainda não varridos no container para aquela cidade (ou grade N x N solicitada),
+       dispara o job no Docker e aguarda a conclusão real do Chromium headless.
+    3. Filtra estritamente pelos nichos/termos solicitados para evitar mistura de caches antigos.
     """
     keywords = build_keywords_for_job(city, state, niche_slugs, custom_keywords)
     geo_info = geocode_city_embedded(city=city, state=state, grid_size=grid_size)
     lat = geo_info["lat"]
     lon = geo_info["lon"]
+    cells = geo_info.get("cells") or []
 
     existing_rows, covered_kws = harvest_completed_docker_jobs_for_city(city)
     missing_kws = [k for k in keywords if k.strip().lower() not in covered_kws]
 
     rows: List[Dict[str, Any]] = list(existing_rows)
 
-    # Se não houver linhas reais da cidade ou se o usuário pediu termos novos ainda não buscados no Docker:
-    if not rows or missing_kws:
-        target_kws = (missing_kws if missing_kws else keywords)[:4]
-        body = {
-            "name": f"painel-{city.strip().lower()}",
-            "keywords": target_kws,
-            "lang": "pt",
-            "zoom": 15,
-            "lat": str(lat),
-            "lon": str(lon),
-            "fast_mode": True,
-            "radius": 10000,
-            "depth": max(1, min(int(depth or 3), 5)),
-            "email": True,
-            "max_time": 120,
-        }
+    # Se não houver linhas reais da cidade ou se o usuário pediu termos novos (ou grade multi-célula):
+    if not rows or missing_kws or (grid_size and grid_size > 1):
+        target_kws = (missing_kws if missing_kws else keywords)[:6]
         attempts = max(2, int(max_poll_seconds / 2))
-        try:
-            _, new_rows = kit_scraper.run_job(body, max_poll_attempts=attempts, poll_interval=2.0)
-            rows = kit_scraper.dedupe(rows + new_rows)
-        except Exception:
-            # Se o novo job ainda estiver finalizando, recolhe o que já ficou pronto no container
-            latest_rows, _ = harvest_completed_docker_jobs_for_city(city)
-            rows = kit_scraper.dedupe(rows + latest_rows)
+        if cells and grid_size and grid_size > 1:
+            cell_targets = cells[:4]
+        else:
+            cell_targets = [{"lat": str(lat), "lon": str(lon), "radius": 12000, "zoom": 14}]
+
+        for idx, cell in enumerate(cell_targets):
+            body = {
+                "name": f"painel-{city.strip().lower()}-{idx + 1}" if len(cell_targets) > 1 else f"painel-{city.strip().lower()}",
+                "keywords": target_kws,
+                "lang": "pt",
+                "zoom": int(cell.get("zoom") or 14),
+                "lat": str(cell.get("lat") or lat),
+                "lon": str(cell.get("lon") or lon),
+                "fast_mode": True,
+                "radius": int(cell.get("radius") or 12000),
+                "depth": max(1, min(int(depth or 5), 10)),
+                "email": True,
+                "max_time": max(120, int(max_poll_seconds)),
+            }
+            try:
+                _, new_rows = kit_scraper.run_job(body, max_poll_attempts=attempts, poll_interval=2.0)
+                for nr in new_rows:
+                    nr["_is_fresh_job"] = True
+                rows = kit_scraper.dedupe(rows + new_rows)
+            except Exception:
+                latest_rows, _ = harvest_completed_docker_jobs_for_city(city)
+                rows = kit_scraper.dedupe(rows + latest_rows)
 
     default_niche = niche_slugs[0] if niche_slugs else "geral"
     allowed_niches = set(niche_slugs) if niche_slugs else set()
+    custom_tokens = [_strip_accents_lower(k).strip() for k in (custom_keywords or []) if str(k).strip()]
     leads: List[Dict[str, Any]] = []
 
     for r in rows:
         title = (r.get("title") or "").strip()
         if not title:
             continue
-        inferred_niche = infer_niche_slug_from_row(r, default_slug=default_niche)
-        if allowed_niches and not custom_keywords and inferred_niche not in allowed_niches and len(rows) > 25:
-            # Mantém foco nos nichos selecionados quando há muitos resultados
+        row_default = default_niche if r.get("_is_fresh_job") else "geral"
+        inferred_niche = infer_niche_slug_from_row(r, default_slug=row_default)
+        row_hay = _strip_accents_lower(f"{title} {r.get('category') or ''} {r.get('input_id') or ''}")
+        matches_custom = any(tok in row_hay for tok in custom_tokens) if custom_tokens else False
+        if allowed_niches and inferred_niche not in allowed_niches and not matches_custom:
+            # Garante isolamento rigoroso: resultados de jobs antigos de outros nichos nunca vazam
             continue
 
         phone = (r.get("phone") or "").strip()

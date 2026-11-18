@@ -12,9 +12,9 @@
     "semantic_hash": "0f7ed5a48b7b8ae81a782ec4053f3acf"
   },
   "app/database.py": {
-    "mtime": 1794329365.882373,
-    "seen": 1794329732.465434,
-    "ast_hash": "f1eb992815e77a1d7ec1cab145876cf8",
+    "mtime": 1794997171.5032825,
+    "seen": 1794997250.645194,
+    "ast_hash": "9deea340a28ed56acd92110955e719b9",
     "semantic_hash": ""
   },
   "app/main.py": {
@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "app/models.py": {
-    "mtime": 1794329244.4161818,
-    "seen": 1794329732.4654408,
-    "ast_hash": "c7647f8c1b06593c6e1675fb344fae83",
+    "mtime": 1794997174.1727512,
+    "seen": 1794997250.6451976,
+    "ast_hash": "4e510dff798a8ce0ff68c50c12bb6208",
     "semantic_hash": ""
   },
   "app/routers/__init__.py": {
@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "app/routers/outreach_router.py": {
-    "mtime": 1794329275.0144713,
-    "seen": 1794329732.4654489,
-    "ast_hash": "bc15a7ba2ec2c1d52534d247046b8557",
+    "mtime": 1794997625.1311255,
+    "seen": 1794998261.871946,
+    "ast_hash": "65c8139e4aafc971a9bc807bd7d6d96d",
     "semantic_hash": ""
   },
   "app/services/__init__.py": {
@@ -66,21 +66,21 @@
     "semantic_hash": "b17afa4019c28d7a6645c04fc4400ca5"
   },
   "app/services/maps_scraper.py": {
-    "mtime": 1793753621.2654536,
-    "seen": 1793753714.7563834,
-    "ast_hash": "274b76b60b881b262d0ee0f04e7e9d89",
+    "mtime": 1794998113.2343283,
+    "seen": 1794998261.8719573,
+    "ast_hash": "bb3bec2a19fb34ca1d757e463c097ff9",
     "semantic_hash": ""
   },
   "app/services/niches_catalog.py": {
-    "mtime": 1793225856.0294738,
-    "seen": 1793313149.3531477,
-    "ast_hash": "8ad8a21ed16c9cd700825720b1e7fafc",
-    "semantic_hash": "8ad8a21ed16c9cd700825720b1e7fafc"
+    "mtime": 1794997554.230969,
+    "seen": 1794998261.871959,
+    "ast_hash": "bff3176c74d447f10d020db72d30576b",
+    "semantic_hash": ""
   },
   "app/services/outreach_generator.py": {
-    "mtime": 1794335424.586136,
-    "seen": 1794335786.9658248,
-    "ast_hash": "687a4c7afb3450b81180d29f2a065530",
+    "mtime": 1794997570.3784823,
+    "seen": 1794998261.8719606,
+    "ast_hash": "3e933a38c424b75466eb688d2301c118",
     "semantic_hash": ""
   },
   "app/services/site_xray.py": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "app/static/app.js": {
-    "mtime": 1794329613.8762798,
-    "seen": 1794329732.465473,
-    "ast_hash": "497e494815435440ed6a0dcc621cd809",
+    "mtime": 1794997797.3862433,
+    "seen": 1794998261.871969,
+    "ast_hash": "4e61a08c774b45df45d12ab8347c3299",
     "semantic_hash": ""
   },
   "scripts/git-auto-sync.ps1": {
@@ -120,9 +120,9 @@
     "semantic_hash": ""
   },
   "tests/test_dashboard_ui.py": {
-    "mtime": 1794329624.302542,
-    "seen": 1794329732.465487,
-    "ast_hash": "df0454764db7a072a9900dcae8fc6e05",
+    "mtime": 1794997170.0053957,
+    "seen": 1794997250.6452317,
+    "ast_hash": "45656baa029150c2f39a91b38a4eb13d",
     "semantic_hash": ""
   },
   "tests/test_database.py": {
@@ -138,15 +138,15 @@
     "semantic_hash": "96a6614a009a73993018bd7b32dd1a3a"
   },
   "tests/test_maps_scraper.py": {
-    "mtime": 1793225779.190405,
-    "seen": 1793313149.3531685,
-    "ast_hash": "59a6a0749bb675325b667a27ae0f83d5",
-    "semantic_hash": "59a6a0749bb675325b667a27ae0f83d5"
+    "mtime": 1794998269.562698,
+    "seen": 1795011637.9173284,
+    "ast_hash": "c392024dbd6cbbac9133eb701e02ae6b",
+    "semantic_hash": ""
   },
   "tests/test_outreach_generator.py": {
-    "mtime": 1794274010.7710724,
-    "seen": 1794274283.9267747,
-    "ast_hash": "eb85d785296f7d6197f64e07150d5f3a",
+    "mtime": 1794399775.6455283,
+    "seen": 1794399876.5109465,
+    "ast_hash": "6faac15acc777b57f1d87d3e69113523",
     "semantic_hash": ""
   },
   "tests/test_site_xray.py": {
@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "Sprint atual.md": {
-    "mtime": 1794329772.0086517,
-    "seen": 1794335786.9659119,
-    "ast_hash": "b3c85fadb80ebfd37edf941bfb68d6bd",
+    "mtime": 1794997721.1844082,
+    "seen": 1794998261.8720357,
+    "ast_hash": "04c1494cd969f84a2382835adb54bc61",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-10-28-painel-de-busca.md": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "app/static/index.html": {
-    "mtime": 1794329618.8633616,
-    "seen": 1794329732.4655397,
-    "ast_hash": "377c054589b319633b3c78b7bb55d395",
+    "mtime": 1794997008.7898211,
+    "seen": 1794997250.6452742,
+    "ast_hash": "805ae2e9e49e05dfd1939b990f728ffe",
     "semantic_hash": ""
   },
   "docker-compose.yml": {
@@ -348,45 +348,45 @@
     "semantic_hash": ""
   },
   "app/routers/agent_router.py": {
-    "mtime": 1794270748.9997756,
-    "seen": 1794271572.9716673,
-    "ast_hash": "a89779a5673fdbbbd68f047f8486f073",
+    "mtime": 1794997619.802393,
+    "seen": 1794998261.871941,
+    "ast_hash": "af13b3676696f16043657f9269d292f5",
     "semantic_hash": ""
   },
   "app/services/ai_provider.py": {
-    "mtime": 1794335421.917409,
-    "seen": 1794335786.9658146,
-    "ast_hash": "229b59d7616185389457c5d4188ce912",
+    "mtime": 1794997216.0043068,
+    "seen": 1794997250.6452076,
+    "ast_hash": "6ee8bcef3bc14079b4e9d84577fcbbdd",
     "semantic_hash": ""
   },
   "app/services/prototype_generator.py": {
-    "mtime": 1794270595.7704055,
-    "seen": 1794271572.971685,
-    "ast_hash": "19f8d80ba60434d8f1e6a8c2e9025f73",
+    "mtime": 1794997799.040195,
+    "seen": 1794998261.8719618,
+    "ast_hash": "8b9dd0b0209561fcc0ff4120359641d7",
     "semantic_hash": ""
   },
   "app/services/whatsapp_agent.py": {
-    "mtime": 1794335749.6419096,
-    "seen": 1794335786.9658291,
-    "ast_hash": "dc08c63a10697f2d229bf97f3fd233c7",
+    "mtime": 1795011618.6250238,
+    "seen": 1795011637.917299,
+    "ast_hash": "b3af8f488395c09f98a1242fd8a21ae7",
     "semantic_hash": ""
   },
   "tests/test_whatsapp_agent.py": {
-    "mtime": 1794335231.7736907,
-    "seen": 1794335786.9658706,
-    "ast_hash": "e57917e49c556e396bb6a16b5fca98ce",
+    "mtime": 1794997723.1163747,
+    "seen": 1794998261.872,
+    "ast_hash": "122cc37debf40b82d2761de53378790e",
     "semantic_hash": ""
   },
   "whatsapp_bridge/package.json": {
-    "mtime": 1794270914.8227623,
-    "seen": 1794271572.971715,
-    "ast_hash": "0ebd98134e36a0ae484aabba0c80108a",
+    "mtime": 1794336097.4887855,
+    "seen": 1794336368.4927988,
+    "ast_hash": "e7ba558eb19514990ccc08ca25d7dfc8",
     "semantic_hash": ""
   },
   "whatsapp_bridge/server.js": {
-    "mtime": 1794307304.0295818,
-    "seen": 1794307943.1523852,
-    "ast_hash": "a9094f06c10da7faaa3b62a52aa6cb0d",
+    "mtime": 1794997437.8508694,
+    "seen": 1794998261.872006,
+    "ast_hash": "512b8d81bea7899b52429e1b5a2550de",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-09-whatsapp-agent-prototype-design.md": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "app/services/deal_ranker.py": {
-    "mtime": 1794329271.0736434,
-    "seen": 1794329732.4654565,
-    "ast_hash": "010bcbea41359be6eeb46211edc2f458",
+    "mtime": 1794997568.6969745,
+    "seen": 1794998261.871954,
+    "ast_hash": "4669354a33bf7d1b921399a112ac4f7f",
     "semantic_hash": ""
   },
   "scripts/rank_leads.py": {
@@ -408,15 +408,33 @@
     "semantic_hash": ""
   },
   "tests/test_deal_ranker.py": {
-    "mtime": 1794329545.4721324,
-    "seen": 1794329732.4654899,
-    "ast_hash": "8ebcca68505cfb5e78ad76a3324136be",
+    "mtime": 1794997724.7146647,
+    "seen": 1794998261.8719862,
+    "ast_hash": "fed66b8099c6cb905b7b38f59c898a35",
     "semantic_hash": ""
   },
   "app/static/analise.js": {
     "mtime": 1794329606.2965205,
     "seen": 1794329732.4654715,
     "ast_hash": "1fd120461804055db720a31e9d16b23b",
+    "semantic_hash": ""
+  },
+  "whatsapp_bridge/lib/bridge_helpers.js": {
+    "mtime": 1794397097.8960576,
+    "seen": 1794397215.884309,
+    "ast_hash": "248589bb1cda85e4049a7f8d6ea7d4c3",
+    "semantic_hash": ""
+  },
+  "whatsapp_bridge/scripts/patch-baileys.js": {
+    "mtime": 1794397096.445258,
+    "seen": 1794397215.8843124,
+    "ast_hash": "a44be5ce96b29d0f65f4df5bae5a7794",
+    "semantic_hash": ""
+  },
+  "whatsapp_bridge/tests/bridge_fix.test.js": {
+    "mtime": 1794397049.7133656,
+    "seen": 1794397215.8843145,
+    "ast_hash": "93321dbc0c0f421a90d3d18b440dbbb8",
     "semantic_hash": ""
   }
 }

@@ -162,6 +162,7 @@ def init_db(db_path: Optional[str] = None) -> None:
                 pause_minutes_on_human INTEGER NOT NULL DEFAULT 60,
                 auto_prepare_queue INTEGER NOT NULL DEFAULT 1,
                 auto_prepare_batch_size INTEGER NOT NULL DEFAULT 20,
+                agent_mode TEXT NOT NULL DEFAULT 'venda_comercial',
                 updated_at TEXT NOT NULL DEFAULT ''
             );
 
@@ -173,6 +174,7 @@ def init_db(db_path: Optional[str] = None) -> None:
                 real_lead_phone TEXT NOT NULL DEFAULT '',
                 is_test_session INTEGER NOT NULL DEFAULT 1,
                 status TEXT NOT NULL DEFAULT 'active',
+                conversation_mode TEXT NOT NULL DEFAULT '',
                 paused_until TEXT,
                 pause_reason TEXT NOT NULL DEFAULT '',
                 collected_requirements_json TEXT NOT NULL DEFAULT '{}',
@@ -242,16 +244,24 @@ def init_db(db_path: Optional[str] = None) -> None:
             conn.execute("ALTER TABLE agent_settings ADD COLUMN auto_prepare_queue INTEGER NOT NULL DEFAULT 1")
         if "auto_prepare_batch_size" not in cols:
             conn.execute("ALTER TABLE agent_settings ADD COLUMN auto_prepare_batch_size INTEGER NOT NULL DEFAULT 20")
+        if "agent_mode" not in cols:
+            conn.execute("ALTER TABLE agent_settings ADD COLUMN agent_mode TEXT NOT NULL DEFAULT 'venda_comercial'")
+
+        conv_cols = {r["name"] for r in conn.execute("PRAGMA table_info(agent_conversations)").fetchall()}
+        if "conversation_mode" not in conv_cols:
+            conn.execute("ALTER TABLE agent_conversations ADD COLUMN conversation_mode TEXT NOT NULL DEFAULT ''")
+
         conn.execute(
             """
             INSERT OR IGNORE INTO agent_settings (
                 id, test_mode, auto_send_enabled, boss_phone, test_client_phone,
                 attendant_name, company_name, bridge_url, debounce_seconds,
-                pause_minutes_on_human, auto_prepare_queue, auto_prepare_batch_size, updated_at
+                pause_minutes_on_human, auto_prepare_queue, auto_prepare_batch_size,
+                agent_mode, updated_at
             ) VALUES (
                 1, 1, 0, '551999958516', '5519996109028',
                 'Léo', 'Estúdio Digital', 'http://127.0.0.1:3100', 6.0,
-                60, 1, 20, datetime('now')
+                60, 1, 20, 'venda_comercial', datetime('now')
             )
             """
         )
@@ -1185,6 +1195,14 @@ def phones_match_br(phone_a: str, phone_b: str) -> bool:
     return bool(va and vb and va.intersection(vb))
 
 
+VALID_AGENT_MODES = ("pesquisa_dor", "validacao_mvp", "venda_comercial")
+
+
+def normalize_agent_mode(mode: Optional[str], default: str = "venda_comercial") -> str:
+    clean = str(mode or "").strip().lower()
+    return clean if clean in VALID_AGENT_MODES else default
+
+
 def get_agent_settings(db_path: Optional[str] = None) -> Dict[str, Any]:
     with get_connection(db_path) as conn:
         row = conn.execute("SELECT * FROM agent_settings WHERE id = 1").fetchone()
@@ -1195,8 +1213,8 @@ def get_agent_settings(db_path: Optional[str] = None) -> Dict[str, Any]:
                 INSERT OR IGNORE INTO agent_settings (
                     id, test_mode, auto_send_enabled, boss_phone, test_client_phone,
                     attendant_name, company_name, bridge_url, debounce_seconds,
-                    pause_minutes_on_human, updated_at
-                ) VALUES (1, 1, 0, '551999958516', '5519996109028', 'Léo', 'Estúdio Digital', 'http://127.0.0.1:3100', 6.0, 60, ?)
+                    pause_minutes_on_human, agent_mode, updated_at
+                ) VALUES (1, 1, 0, '551999958516', '5519996109028', 'Léo', 'Estúdio Digital', 'http://127.0.0.1:3100', 6.0, 60, 'venda_comercial', ?)
                 """,
                 (now,),
             )
@@ -1206,6 +1224,7 @@ def get_agent_settings(db_path: Optional[str] = None) -> Dict[str, Any]:
     d["auto_send_enabled"] = bool(d.get("auto_send_enabled", 0))
     d["auto_prepare_queue"] = bool(d.get("auto_prepare_queue", 1))
     d["auto_prepare_batch_size"] = int(d.get("auto_prepare_batch_size", 20) or 20)
+    d["agent_mode"] = normalize_agent_mode(d.get("agent_mode"), default="venda_comercial")
     return d
 
 
@@ -1239,6 +1258,10 @@ def update_agent_settings(updates: Dict[str, Any], db_path: Optional[str] = None
         if updates.get("pause_minutes_on_human") is not None
         else current["pause_minutes_on_human"]
     )
+    agent_mode = normalize_agent_mode(
+        updates.get("agent_mode") if updates.get("agent_mode") is not None else current.get("agent_mode"),
+        default=current.get("agent_mode", "venda_comercial"),
+    )
 
     with get_connection(db_path) as conn:
         conn.execute(
@@ -1257,6 +1280,7 @@ def update_agent_settings(updates: Dict[str, Any], db_path: Optional[str] = None
                 pause_minutes_on_human = ?,
                 auto_prepare_queue = ?,
                 auto_prepare_batch_size = ?,
+                agent_mode = ?,
                 updated_at = ?
             WHERE id = 1
             """,
@@ -1274,6 +1298,7 @@ def update_agent_settings(updates: Dict[str, Any], db_path: Optional[str] = None
                 pause_minutes,
                 auto_prepare,
                 batch_size,
+                agent_mode,
                 now,
             ),
         )
@@ -1286,6 +1311,9 @@ def _deserialize_conversation(row: Optional[sqlite3.Row]) -> Optional[Dict[str, 
     d = dict(row)
     d["is_test_session"] = bool(d.get("is_test_session", 1))
     d["collected_requirements"] = json.loads(d.pop("collected_requirements_json", "{}") or "{}")
+    d["conversation_mode"] = (
+        normalize_agent_mode(d.get("conversation_mode"), default="") if d.get("conversation_mode") else ""
+    )
     return d
 
 
@@ -1295,11 +1323,14 @@ def create_or_activate_agent_conversation(
     real_lead_phone: str = "",
     queue_id: Optional[int] = None,
     is_test_session: bool = True,
+    conversation_mode: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     now = _now_iso()
     clean_chat = normalize_phone_digits(chatid)
     clean_real = normalize_phone_digits(real_lead_phone)
+    explicit_mode = normalize_agent_mode(conversation_mode, default="") if conversation_mode else ""
+    fallback_mode = explicit_mode or get_agent_settings(db_path).get("agent_mode", "venda_comercial")
 
     with get_connection(db_path) as conn:
         # Se for sessão de teste e já houver outra conversa ativa no mesmo número de teste para outro lead,
@@ -1335,22 +1366,23 @@ def create_or_activate_agent_conversation(
                     real_lead_phone = COALESCE(NULLIF(?, ''), real_lead_phone),
                     is_test_session = ?,
                     status = 'active',
+                    conversation_mode = COALESCE(NULLIF(?, ''), NULLIF(conversation_mode, ''), ?),
                     paused_until = NULL,
                     pause_reason = '',
                     updated_at = ?
                 WHERE id = ?
                 """,
-                (queue_id, clean_real, 1 if is_test_session else 0, now, cid),
+                (queue_id, clean_real, 1 if is_test_session else 0, explicit_mode, fallback_mode, now, cid),
             )
         else:
             cur = conn.execute(
                 """
                 INSERT INTO agent_conversations (
                     lead_id, queue_id, chatid, real_lead_phone, is_test_session,
-                    status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
+                    status, conversation_mode, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
                 """,
-                (lead_id, queue_id, clean_chat, clean_real, 1 if is_test_session else 0, now, now),
+                (lead_id, queue_id, clean_chat, clean_real, 1 if is_test_session else 0, fallback_mode, now, now),
             )
             cid = int(cur.lastrowid)
 
@@ -1428,6 +1460,7 @@ def update_agent_conversation(
     collected_requirements: Optional[Dict[str, Any]] = None,
     suggested_price_cents: Optional[int] = None,
     approved_price_text: Optional[str] = None,
+    conversation_mode: Optional[str] = None,
     increment_turn: bool = False,
     db_path: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
@@ -1438,7 +1471,9 @@ def update_agent_conversation(
     merged_reqs = dict(current.get("collected_requirements") or {})
     if collected_requirements:
         for k, v in collected_requirements.items():
-            if v is not None and str(v).strip() != "":
+            if isinstance(v, (list, dict, bool, int, float)):
+                merged_reqs[k] = v
+            elif v is not None and str(v).strip() != "":
                 merged_reqs[k] = v
 
     new_status = status if status is not None else current["status"]
@@ -1450,6 +1485,11 @@ def update_agent_conversation(
     new_approved = (
         approved_price_text if approved_price_text is not None else current.get("approved_price_text", "")
     )
+    new_mode = (
+        normalize_agent_mode(conversation_mode, default=current.get("conversation_mode", ""))
+        if conversation_mode is not None
+        else current.get("conversation_mode", "")
+    )
     new_turn = int(current.get("turn_version", 0)) + (1 if increment_turn else 0)
 
     with get_connection(db_path) as conn:
@@ -1457,6 +1497,7 @@ def update_agent_conversation(
             """
             UPDATE agent_conversations SET
                 status = ?,
+                conversation_mode = ?,
                 paused_until = ?,
                 pause_reason = ?,
                 collected_requirements_json = ?,
@@ -1468,6 +1509,7 @@ def update_agent_conversation(
             """,
             (
                 new_status,
+                new_mode,
                 new_paused_until,
                 new_pause_reason,
                 json.dumps(merged_reqs, ensure_ascii=False),
@@ -1479,6 +1521,31 @@ def update_agent_conversation(
             ),
         )
     return get_agent_conversation(conversation_id, db_path)
+
+
+def list_research_insights(limit: int = 100, db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT c.*, l.title AS lead_title, l.city AS lead_city, l.niche_slug AS lead_niche,
+                   l.primary_pain AS lead_pain, l.recommended_service AS lead_service,
+                   l.phone AS lead_phone, l.whatsapp_clean AS lead_whatsapp
+            FROM agent_conversations c
+            LEFT JOIN leads l ON l.id = c.lead_id
+            WHERE c.status != 'superseded'
+              AND (
+                  c.conversation_mode IN ('pesquisa_dor', 'validacao_mvp')
+                  OR c.collected_requirements_json LIKE '%dores_categorias%'
+                  OR c.collected_requirements_json LIKE '%relatos_cliente%'
+                  OR c.collected_requirements_json LIKE '%feedback_lapidacao%'
+                  OR c.collected_requirements_json LIKE '%preco_disposto_pagar%'
+              )
+            ORDER BY c.updated_at DESC, c.id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [_deserialize_conversation(r) for r in rows if r]
 
 
 def append_agent_message(
@@ -1520,10 +1587,13 @@ def list_agent_messages(conversation_id: int, limit: int = 100, db_path: Optiona
     with get_connection(db_path) as conn:
         rows = conn.execute(
             """
-            SELECT * FROM agent_messages
-            WHERE conversation_id = ?
+            SELECT * FROM (
+                SELECT * FROM agent_messages
+                WHERE conversation_id = ?
+                ORDER BY id DESC
+                LIMIT ?
+            ) sub
             ORDER BY id ASC
-            LIMIT ?
             """,
             (conversation_id, limit),
         ).fetchall()

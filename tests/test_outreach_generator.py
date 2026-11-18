@@ -32,6 +32,10 @@ def test_generate_outreach_scripts_for_missing_site_and_free_domain():
     assert "Odonto Prime Campinas" in scripts["whatsapp"]
     assert "link" not in scripts["whatsapp"].lower()
     assert "clientes" in scripts["whatsapp"].lower()
+    assert (
+        "Nós ajudamos empresas a atrair clientes que procuram seus serviços no Google diretamente para o WhatsApp."
+        in scripts["whatsapp"]
+    )
     assert scripts["whatsapp_url"].startswith("https://wa.me/5519998765432?text=")
     assert "Odonto Prime Campinas" in scripts["instagram_dm"]
     assert "whatsapp" in scripts["automation_payload"]["channels_available"]

@@ -50,7 +50,7 @@ DEFAULT_NICHES: List[Dict[str, Any]] = [
         "slug": "contabilidade-consultoria",
         "name": "Escritórios de Contabilidade e Consultoria",
         "category_group": "Jurídico, Contábil & B2B",
-        "search_terms": ["escritório de contabilidade", "contador", "consultoria empresarial"],
+        "search_terms": ["escritório de contabilidade", "contabilidade", "assessoria contábil", "contador"],
         "cnae_codes": ["6920-6/01", "7020-4/00"],
         "recommended_offer": "SISTEMA_COMPLEXO",
         "description": "Sites desatualizados dos anos 2010; ótima oportunidade de modernização + área do cliente ou integradores.",

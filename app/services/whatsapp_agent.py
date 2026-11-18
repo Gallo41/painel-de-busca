@@ -21,7 +21,8 @@ from app.database import (
     get_lead,
     get_pending_price_consultation,
     list_agent_messages,
-     list_outreach_queue,
+    list_outreach_queue,
+    normalize_agent_mode,
     normalize_phone_digits,
     phones_match_br,
     resolve_price_consultation,
@@ -143,7 +144,7 @@ def bloco_de_datas(tz_name: str = "America/Sao_Paulo") -> str:
 
 _AI_OPENER_RE = re.compile(
     r"^(?:hahaha[,!\s]*beleza|hahaha|perfeito|claro|que\s+legal|com\s+certeza|sem\s+problema|"
-    r"show\s+de\s+bola|excelente|ótimo|otimo|maravilha|entendi\s+perfeitamente)[!,. ]*"
+    r"show\s+de\s+bola|excelente|ótimo|otimo|maravilha|entend[io]\s+perfeitamente)[!,. ]*"
     r"(?:[\U0001F300-\U0001FAFF\u2600-\u27BF]+\s*)*",
     re.IGNORECASE,
 )
@@ -218,9 +219,13 @@ def limpar_texto_whatsapp(texto: str, max_chars: int = 360) -> str:
     # Evita textão ("Ler mais"): corta no último fim de frase dentro do limite
     if max_chars and len(limpo) > max_chars:
         slice_txt = limpo[:max_chars]
-        last_end = max(slice_txt.rfind(". "), slice_txt.rfind("! "), slice_txt.rfind("? "), slice_txt.rfind("?"), slice_txt.rfind("!"))
+        matches = list(re.finditer(r"[.!?](?:\s|$)", slice_txt))
+        last_end = matches[-1].start() if matches else -1
         if last_end >= 80:
             limpo = slice_txt[: last_end + 1].strip()
+        else:
+            last_space = slice_txt.rfind(" ")
+            limpo = (slice_txt[:last_space] if last_space >= 80 else slice_txt).strip()
     return limpo
 
 
@@ -460,6 +465,7 @@ def is_conversation_paused(conv: Dict[str, Any], db_path: Optional[str] = None) 
 def confirm_and_send_queue_item(
     queue_id: int,
     custom_message: Optional[str] = None,
+    conversation_mode: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
@@ -480,6 +486,12 @@ def confirm_and_send_queue_item(
         raise ValueError(f"Lead #{lead_id} não encontrado")
 
     settings = get_agent_settings(db_path)
+    diag_ctx = item.get("diagnostic_context") or {}
+    effective_mode = normalize_agent_mode(
+        conversation_mode or diag_ctx.get("agent_mode") or settings.get("agent_mode"),
+        default="venda_comercial",
+    )
+
     is_test = bool(settings.get("test_mode", True))
     real_phone = normalize_phone_digits(item.get("recipient") or lead.get("whatsapp_clean") or lead.get("phone") or "")
     target_chatid = (
@@ -493,13 +505,31 @@ def confirm_and_send_queue_item(
     body = (custom_message or item.get("message_body") or "").strip()
     if not body:
         scripts = lead.get("outreach_scripts") or {}
-        body = (scripts.get("whatsapp") or "").strip()
+        if effective_mode == "pesquisa_dor":
+            body = (scripts.get("whatsapp_pesquisa") or scripts.get("whatsapp") or "").strip()
+        elif effective_mode == "validacao_mvp":
+            body = (scripts.get("whatsapp_mvp") or scripts.get("whatsapp") or "").strip()
+        else:
+            body = (scripts.get("whatsapp") or "").strip()
     if not body:
-        body = (
-            f"Oi, tudo bem? Vi a {lead.get('title')} aqui em {lead.get('city') or 'sua região'} e notei uma "
-            f"oportunidade prática para vocês captarem mais clientes pelo Google com uma página rápida no WhatsApp. "
-            f"Com quem eu falo sobre essa parte comercial?"
-        )
+        if effective_mode == "pesquisa_dor":
+            body = (
+                f"Oi, tudo bem? Aqui é o {settings.get('attendant_name') or 'Léo'}, tô fazendo uma pesquisa rápida "
+                f"com escritórios aqui de {lead.get('city') or 'sua região'}. Não tô vendendo nada não — qual é hoje "
+                f"a maior dor de cabeça de vocês na rotina ou no contato com os clientes?"
+            )
+        elif effective_mode == "validacao_mvp":
+            body = (
+                f"Oi, tudo bem? Aqui é o {settings.get('attendant_name') or 'Léo'}. Lembra que conversamos sobre a rotina "
+                f"da {lead.get('title')}? Subi uma versão inicial simples focada naquele gargalo — posso te mandar aqui "
+                f"pra você dizer se atende vocês e quanto faria sentido pagar por algo assim?"
+            )
+        else:
+            body = (
+                f"Oi, tudo bem? Vi a {lead.get('title')} aqui em {lead.get('city') or 'sua região'} e notei uma "
+                f"oportunidade prática para vocês captarem mais clientes pelo Google com uma página rápida no WhatsApp. "
+                f"Com quem eu falo sobre essa parte comercial?"
+            )
 
     conv = create_or_activate_agent_conversation(
         lead_id=lead_id,
@@ -507,6 +537,7 @@ def confirm_and_send_queue_item(
         real_lead_phone=real_phone,
         queue_id=queue_id,
         is_test_session=is_test,
+        conversation_mode=effective_mode,
         db_path=db_path,
     )
 
@@ -548,19 +579,337 @@ def confirm_and_send_queue_item(
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# Modos de Conversa: Pesquisa de Dor, Validação MVP e Venda Comercial
+# ---------------------------------------------------------------------------
+
+_HEALTH_HINT_RE = re.compile(
+    r"(odonto|dent|cl[ií]nic|medic|m[eé]dic|psic|fisio|est[eé]tic|sa[uú]de|nutri|veterin|consult[oó]rio)",
+    re.IGNORECASE,
+)
+
+_PAIN_CATEGORY_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    (
+        "Atraso/falta de documentos e notas do cliente",
+        re.compile(
+            r"(documento|extrato|xml|nota\s*fiscal|notas\s*fiscais|nf-?e|nfse|papel|comprovante|"
+            r"cliente\s+(n[aã]o\s+manda|atrasa|demora|manda\s+tarde)|cobrar\s+(cliente|documento))",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Atendimento repetitivo e dúvidas no WhatsApp",
+        re.compile(
+            r"(whatsapp|whats|zap|mensagem|mensagens|d[uú]vida|atendimento|perguntam|responde|"
+            r"interrup|toda\s+hora|telefone)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Cobrança de guias, impostos e vencimentos",
+        re.compile(
+            r"(guia|das|darf|imposto|impostos|vencimento|recalcular|multa|juros|boleto|tribut|parcelamento)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Fechamento fiscal, contábil ou folha apertado",
+        re.compile(
+            r"(fechamento|sped|folha|holerite|admiss|rescis|esocial|prazo|retrabalho|balanc|apur)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Integração / conciliação bancária e BPO",
+        re.compile(
+            r"(concilia|banco|planilha|excel|sistema\s+(lento|travado|ruim)|manual|digita|importa|integra)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Captação ou retenção de clientes",
+        re.compile(
+            r"(captar|cliente\s+novo|concorr|honor[aá]rio|inadimpl|prospec|indica[cç][aã]o)",
+            re.IGNORECASE,
+        ),
+    ),
+]
+
+_GREETING_ONLY_RE = re.compile(
+    r"^(oi+|ol[aá]+|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem|tudo\s+certo|opa|e\s+a[ií]|"
+    r"quem\s+(fala|[eé])|sim|n[aã]o|nao|ok|beleza|blz|valeu|obrigad[oa])[!?. ]*$",
+    re.IGNORECASE,
+)
+
+
+def resolve_effective_conversation_mode(
+    conv: Optional[Dict[str, Any]],
+    settings: Optional[Dict[str, Any]],
+) -> str:
+    return normalize_agent_mode(
+        (conv or {}).get("conversation_mode") or (settings or {}).get("agent_mode"),
+        default="venda_comercial",
+    )
+
+
+def extract_research_pain_signals(
+    client_text: str,
+    prev_reqs: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Extrai e acumula categorias de dor, relatos e abertura futura ao MVP sem depender de chamada extra de LLM."""
+    reqs = dict(prev_reqs or {})
+    reqs["modo"] = "pesquisa_dor"
+    clean = (client_text or "").strip()
+
+    categories = list(reqs.get("dores_categorias") or [])
+    matched_now = []
+    for label, rx in _PAIN_CATEGORY_PATTERNS:
+        if rx.search(clean):
+            matched_now.append(label)
+            if label not in categories:
+                categories.append(label)
+    reqs["dores_categorias"] = categories
+
+    is_greeting_only = bool(_GREETING_ONLY_RE.match(clean))
+    is_substantive = bool(clean and (matched_now or (len(clean) >= 14 and not is_greeting_only)))
+
+    relatos = list(reqs.get("relatos_cliente") or [])
+    if is_substantive and clean not in relatos:
+        relatos.append(clean)
+        reqs["relatos_cliente"] = relatos[-6:]
+    else:
+        reqs["relatos_cliente"] = relatos
+
+    turnos = int(reqs.get("turnos_pesquisa") or 0)
+    if is_substantive:
+        turnos += 1
+    reqs["turnos_pesquisa"] = turnos
+
+    if re.search(
+        r"\b(n[aã]o\s+(tenho|temos)\s+interesse|n[aã]o\s+quero|para\s+de\s+mandar|sem\s+tempo|ocupad[oa]|agora\s+n[aã]o)\b",
+        clean,
+        re.IGNORECASE,
+    ):
+        reqs["abertura_mvp"] = "negativa"
+    elif re.search(
+        r"\b(pode\s+mandar|quero\s+ver|me\s+avisa|avisa\s+sim|mostra|interessante|ajudaria|seria\s+[oó]timo|seria\s+bom|manda\s+sim|topo\s+testar)\b",
+        clean,
+        re.IGNORECASE,
+    ) or (
+        turnos >= 2
+        and re.search(r"\b(sim|claro|com\s+certeza|pode\s+sim|bora)\b", clean, re.IGNORECASE)
+    ):
+        reqs["abertura_mvp"] = "positiva"
+
+    return reqs
+
+
+def extract_mvp_validation_signals(
+    client_text: str,
+    prev_reqs: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Registra disposição de pagamento e críticas de lapidação durante a Etapa 3 (Validação MVP)."""
+    reqs = dict(prev_reqs or {})
+    reqs["modo"] = "validacao_mvp"
+    clean = (client_text or "").strip()
+
+    has_price_willing = bool(
+        re.search(
+            r"(?:r\$\s*\d[\d.,]*|\b\d{2,4}\s*(?:reais|conto|por\s+m[eê]s|/m[eê]s)|"
+            r"(?:pagaria|pago|vale)\s+(?:at[eé]|uns|cerca\s+de)?\s*(?:r\$\s*)?\d)",
+            clean,
+            re.IGNORECASE,
+        )
+    )
+    has_refinement_feedback = bool(
+        re.search(
+            r"\b(n[aã]o\s+atende|nao\s+atende|falta|precisaria|n[aã]o\s+resolve|nao\s+resolve|"
+            r"complicado|caro|j[aá]\s+uso|j[aá]\s+temos|n[aã]o\s+serve|nao\s+serve)\b",
+            clean,
+            re.IGNORECASE,
+        )
+    )
+    has_positive_fit = bool(
+        re.search(
+            r"\b(atende|resolveria|gostei|bom\s+demais|faz\s+sentido|quero\s+testar|quero\s+usar|pode\s+liberar|interessou)\b",
+            clean,
+            re.IGNORECASE,
+        )
+    )
+
+    if has_price_willing:
+        reqs["preco_disposto_pagar"] = clean
+        reqs["mvp_validado"] = True
+
+    if has_refinement_feedback:
+        feedbacks = list(reqs.get("feedback_lapidacao") or [])
+        if clean and clean not in feedbacks:
+            feedbacks.append(clean)
+        reqs["feedback_lapidacao"] = feedbacks[-6:]
+        if not has_price_willing:
+            reqs["mvp_validado"] = False
+    elif has_positive_fit:
+        reqs["mvp_validado"] = True
+
+    return reqs
+
+
+def build_research_system_prompt(
+    lead: Dict[str, Any],
+    conv: Dict[str, Any],
+    settings: Dict[str, Any],
+) -> str:
+    attendant = settings.get("attendant_name") or "Léo"
+    title = lead.get("title") or "o escritório"
+    city = lead.get("city") or "sua região"
+    reqs = conv.get("collected_requirements") or {}
+    turnos = int(reqs.get("turnos_pesquisa") or 0)
+    dores = ", ".join(reqs.get("dores_categorias") or []) or "ainda descobrindo"
+
+    return f"""1. QUEM VOCÊ É E SEU OBJETIVO ÚNICO
+Você é {attendant}, tem 20 anos, desenvolve tecnologia com seu sócio em {city} e está fazendo uma pesquisa de campo rápida com escritórios de contabilidade da região.
+REGRA DE OURO: Você NÃO está vendendo nada agora ("não vender igual alguém no sinal"). Não ofereça site, não ofereça sistema, não fale de preço e não mande link.
+Seu único objetivo é conversar de igual pra igual para descobrir qual é a maior dor do escritório na rotina contábil ou na relação com os clientes deles (ex: cliente que atrasa documentos/notas, mil dúvidas repetidas no WhatsApp, recálculo de guia/imposto, fechamento apertado).
+
+2. CONTEXTO ATUAL
+- Escritório: {title} ({city})
+- Turnos de dor já coletados: {turnos}
+- Dores já identificadas até aqui: {dores}
+- {bloco_de_datas()}
+
+3. COMO CONDUZIR (SUTIL E NATURAL)
+- Se a pessoa só deu oi ou perguntou quem fala: diga que é o {attendant}, daí de {city}, explique em 1 frase que não é venda — só tá ouvindo alguns contadores da região pra entender onde mais trava a rotina — e faça 1 pergunta aberta leve.
+- Se a pessoa trouxe a 1ª dor (turnos <= 1): valide com empatia real e faça 1 pergunta curta de aprofundamento (ex: como resolvem hoje, ou se isso pesa mais no fechamento mensal).
+- Se já relatou bem a dor (turnos >= 2): agradeça de verdade por compartilhar e plante a semente de forma sutil: diga que vocês tão estudando criar algo bem enxuto focado nisso, e pergunte se quando tiver um rascunho pronto você pode mandar só pra ela dizer se ajudaria na prática.
+- Se disser que está ocupada ou não quer participar: agradeça a atenção com educação e encerre sem insistir.
+- IMPORTANTE SOBRE TERMOS CONTÁBEIS/FISCAIS: se o contador citar nota fiscal, imposto, DAS, SPED, folha ou tributário, NUNCA recuse nem diga "não fazemos isso". Ouça porque isso é o insumo da pesquisa.
+
+4. REGRAS DE ESCRITA NO WHATSAPP
+- MENSAGEM CURTA: 1 a 3 frases curtas (ideal até 240 caracteres). Nunca deixe frase cortada no meio.
+- PROIBIDO listas numeradas (`1.`, `2.`) ou bullets (`-`).
+- PROIBIDO aberturas de robô ("Perfeito!", "Claro!", "Que legal!", "Show de bola!", "Com certeza!", "Hahaha") e emojis exagerados (no dúvida, zero emojis).
+- Termine com no máximo 1 pergunta curta e humana."""
+
+
+def _specialist_research_reply(
+    lead: Dict[str, Any],
+    client_text: str,
+    reqs: Dict[str, Any],
+    settings: Dict[str, Any],
+) -> str:
+    attendant = settings.get("attendant_name") or "Léo"
+    city = lead.get("city") or "sua região"
+    turnos = int(reqs.get("turnos_pesquisa") or 0)
+    dores = reqs.get("dores_categorias") or []
+    abertura = reqs.get("abertura_mvp")
+
+    if abertura == "negativa":
+        return "Sem problema nenhum, agradeço pela atenção e bom trabalho por aí!"
+
+    if re.search(r"\b(quem\s+(fala|[eé])|do\s+que\s+se\s+trata|como\s+funciona|venda|quer\s+vender)\b", client_text or "", re.IGNORECASE):
+        return (
+            f"Aqui é o {attendant}, de {city}. Fica tranquilo que não tô oferecendo nada não, tô só ouvindo "
+            f"alguns escritórios daqui pra entender o que mais consome tempo na rotina com os clientes. "
+            f"O que mais dá dor de cabeça aí no dia a dia?"
+        )
+
+    if abertura == "positiva" and turnos >= 2:
+        return (
+            "Combinado então! Vou estudar esses pontos com calma aqui e assim que tiver um modelo simples rodando "
+            "te dou um toque pra você avaliar sem compromisso. Valeu mesmo pela força!"
+        )
+
+    if turnos >= 2:
+        dor_foco = dores[0].lower() if dores else "esse gargalo na rotina"
+        return (
+            f"Ajudou demais ter essa visão de {dor_foco}. A gente tá estudando montar uma ferramenta simples "
+            f"justamente pra aliviar isso nos escritórios daqui. Quando tiver um rascunho pronto, posso te mandar só "
+            f"pra você me dizer se resolveria no dia a dia?"
+        )
+
+    if turnos == 1 and dores:
+        primeira_dor = dores[0]
+        if "documento" in primeira_dor.lower():
+            return "Puxa, cobrar documento e nota atrasada todo mês suga o tempo da equipe mesmo. Hoje vocês ficam cobrando um por um no WhatsApp ou já usam algum portal?"
+        if "whatsapp" in primeira_dor.lower():
+            return "Entendi total, dúvida repetida no WhatsApp quebra a concentração de quem tá fechando guia. Isso acontece mais perto dos vencimentos ou é o mês inteiro?"
+        if "guia" in primeira_dor.lower() or "fechamento" in primeira_dor.lower():
+            return "Imagino o peso disso no fechamento e recálculo de guia. Hoje o que toma mais tempo nesse processo aí dentro?"
+        return "Faz todo sentido, isso trava bastante a operação. Como vocês lidam com esse ponto hoje no escritório?"
+
+    return (
+        f"Aqui é o {attendant}, de {city}. Tô fazendo um levantamento rápido com contadores da região pra entender "
+        f"qual é hoje a maior dor de cabeça na rotina ou no contato com os clientes — o que mais toma tempo de vocês?"
+    )
+
+
+def build_mvp_validation_system_prompt(
+    lead: Dict[str, Any],
+    conv: Dict[str, Any],
+    settings: Dict[str, Any],
+) -> str:
+    attendant = settings.get("attendant_name") or "Léo"
+    title = lead.get("title") or "o escritório"
+    city = lead.get("city") or "sua região"
+    reqs = conv.get("collected_requirements") or {}
+    dores = ", ".join(reqs.get("dores_categorias") or []) or "gargalo operacional do escritório"
+
+    return f"""1. QUEM VOCÊ É E SEU OBJETIVO NA ETAPA 3 (VALIDAÇÃO DE MVP)
+Você é {attendant}, 20 anos, desenvolvedor em {city}. Você montou um software enxuto (MVP) baseado nas dores reais que escritórios de contabilidade contaram.
+Seu objetivo é abordar de forma sutil e consultiva: mostrar como o MVP resolve {dores} na rotina da {title} e perguntar duas coisas com naturalidade:
+1) Esse software atende a necessidade de vocês hoje?
+2) Quanto faria sentido pagar por mês se resolvesse isso no dia a dia?
+
+2. COMO REAGIR À RESPOSTA
+- Se o cliente disser que NÃO atende ou apontar o que falta: agradeça a sinceridade sem tentar empurrar, e pergunte o que precisaria mudar pra resolver de verdade (isso vai lapidar o produto).
+- Se o cliente gostar e disser um valor ou pedir pra testar: anote com entusiasmo natural e diga que você e seu sócio vão liberar um acesso de teste pra ele validar na prática.
+- Regra fiscal: a parte tributária e transmissão oficial (SEFAZ/SPED/NF-e) continua no sistema contábil que o escritório já usa; nosso foco é automação operacional e fluxo com o cliente.
+
+3. REGRAS DE ESCRITA NO WHATSAPP
+- 1 a 3 frases curtas (até ~260 caracteres), sem listas numeradas, sem clichês de IA e no máximo 1 pergunta por mensagem."""
+
+
+def _specialist_mvp_reply(
+    lead: Dict[str, Any],
+    client_text: str,
+    reqs: Dict[str, Any],
+    settings: Dict[str, Any],
+) -> str:
+    if reqs.get("preco_disposto_pagar"):
+        return (
+            "Show, faz bastante sentido essa faixa pra gente estruturar aqui. "
+            "Quer que eu e meu sócio já preparemos um acesso de teste pra vocês verem funcionando na rotina do escritório?"
+        )
+    if reqs.get("feedback_lapidacao") and reqs.get("mvp_validado") is False:
+        return (
+            "Valeu mesmo pela sinceridade, é exatamente isso que ajuda a lapidar o sistema. "
+            "O que precisaria ter ou mudar nele pra resolver esse ponto pra vocês no dia a dia?"
+        )
+    if reqs.get("mvp_validado") is True:
+        return (
+            "Que bom que encaixou bem na rotina! Pra gente calibrar o plano pro escritório de vocês, "
+            "quanto faria sentido pagar por mês num sistema que resolvesse isso direto?"
+        )
+    return (
+        f"A ideia do painel é justamente tirar esse trabalho manual da frente da equipe da {lead.get('title') or 'vocês'}. "
+        f"Olhando pra rotina atual, isso atenderia a necessidade de vocês e quanto faria sentido investir por mês?"
+    )
+
+
 def build_agent_system_prompt(
     lead: Dict[str, Any],
     conv: Dict[str, Any],
     settings: Dict[str, Any],
 ) -> str:
     attendant = settings.get("attendant_name") or "Léo"
-    company = settings.get("company_name") or "Estúdio Digital"
     title = lead.get("title") or "sua empresa"
     city = lead.get("city") or "sua região"
     pain_summary = lead.get("pain_summary") or "Ausência de página própria de alta conversão no Google"
     suggested_domain = lead.get("suggested_domain") or ""
     reqs = conv.get("collected_requirements") or {}
     approved_price = conv.get("approved_price_text") or ""
+    is_health = bool(_HEALTH_HINT_RE.search(f"{lead.get('category', '')} {lead.get('niche_slug', '')} {title}"))
+    audience_word = "pacientes ou clientes particulares" if is_health else "clientes"
 
     from app.services.deal_ranker import suggest_price
 
@@ -570,7 +919,7 @@ def build_agent_system_prompt(
 Você é {attendant}, tem 20 anos, desenvolve sites e sistemas em {city} com seu sócio.
 Você conversa no WhatsApp igual a um jovem de 20 anos real trocando ideia no celular: leve, direto, educado, sem formalidade de empresa e sem parecer robô tentando ser simpático.
 Seu foco nunca é explicar código ou layout, e sim o resultado pro cliente:
-- Mais pacientes ou clientes particulares chamando direto no WhatsApp.
+- Mais {audience_word} chamando direto no WhatsApp.
 - Passar confiança quando pesquisarem o nome da {title} no Google.
 - Não perder gente que tá procurando agora pro concorrente que já tem botão rápido pro WhatsApp.
 - Economizar tempo da equipe se precisarem de agendamento ou painel simples.
@@ -588,7 +937,7 @@ Na maior parte das vezes, quando o cliente quiser fechar preço ou detalhes fina
 - Faixa de referência deste caso ({price_hint['scope_name']}): {price_hint['faixa_text']} | prazo médio: {price_hint['prazo']} (só fale de valor se o cliente perguntar; nunca revele piso interno)
 
 4. REGRAS DE ESCRITA (HUMANO DE 20 ANOS NO WHATSAPP)
-- MENSAGEM CURTA SEMPRE: responda em **1 a 3 frases curtas** (ideal até ~220 caracteres). Nunca mande textão com "Ler mais".
+- MENSAGEM CURTA SEMPRE: responda em **1 a 3 frases curtas** (ideal até ~240 caracteres). Nunca mande textão com "Ler mais" nem deixe frase cortada.
 - PROIBIDO listas: NUNCA use `1.`, `2.`, `3.` nem `-` / `•`. Escreva em texto corrido normal.
 - PROIBIDO abertura e despedida de robô/antiga: nunca comece com "Perfeito!", "Claro!", "Que legal!", "Sem problema!", "Hahaha, beleza!", "Show de bola!", "Com certeza!" e nunca termine com "T+!", "Um momento", "Aguarde" ou "Fico à disposição".
 - Se perguntarem seu nome, responda direto ("aqui é o {attendant}"). Se disserem que outra pessoa/sócio decide, diga seu nome ({attendant}) + o que vocês fazem em 1 frase pra ela repassar, ou pergunte se quer que você chame ele. NUNCA invente número de telefone, WhatsApp, e-mail ou link.
@@ -601,19 +950,16 @@ Na maior parte das vezes, quando o cliente quiser fechar preço ou detalhes fina
 
 5. EXEMPLOS DE CONVERSA REAL
 Cliente: Tenho interesse
-Você: Boa! Hoje o foco aí na {title} é puxar mais cliente particular ou vocês atendem convênio também?
-
-Cliente: 1. Fulano de Tal / 2. testando123@teste.com.br / 3. não tenho rede social
-Você: Anotado aqui. Como é só pro rascunho inicial, já dá pra montar tudo com o nome da clínica, os atendimentos e o botão pro Whats. Quer que eu já veja um valor com meu sócio ou prefere ver o rascunho primeiro?
+Você: Boa! Hoje o foco aí na {title} é puxar mais {audience_word} novos pelo Google ou vocês trabalham mais por indicação?
 
 Cliente: nao tenho fotos, quero que crie
 Você: Tranquilo, eu gero umas imagens boas pro visual inicial e depois se quiserem trocar por foto real de vocês é bem fácil. Prefere um visual mais claro e clean ou algo mais moderno escuro?
 
-Cliente: Sim, é o contato do consultório. Me envie o link
+Cliente: Sim, é o contato da empresa. Me envie o link
 Você: Prazer, aqui é o {attendant}. A gente não usa link de modelo pronto não — eu monto um rascunho já com a cara e os serviços de vocês pra aprovarem antes. Qual serviço vocês mais querem puxar cliente agora?
 
 Cliente: Já tenho Instagram, pra que preciso de uma página?
-Você: O Insta ajuda bastante pra quem já conhece vocês. Só que quem tá com urgência vai direto no Google, e se não achar botão pro Whats acaba chamando outra clínica. Hoje vem mais gente do Insta ou indicação?
+Você: O Insta ajuda bastante pra quem já conhece vocês. Só que quem tá com urgência vai direto no Google, e se não achar botão pro Whats acaba chamando outro lugar. Hoje vem mais gente do Insta ou indicação?
 
 Cliente: E se eu precisar de sistema com agendamento e nota fiscal?
 Você: A parte de agenda online e organização de atendimento a gente monta tranquilo. Só nota fiscal e imposto que nós não fazemos pra não entrar na parte tributária, fechou? Vocês precisam mais da página pra puxar cliente ou da agenda online?
@@ -895,6 +1241,27 @@ def _specialist_commercial_reply(
     )
 
 
+def _build_llm_history(
+    conv_id: int,
+    client_text: str,
+    limit: int = 12,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, str]]:
+    history_rows = list_agent_messages(conv_id, limit=limit, db_path=db_path)
+    llm_messages: List[Dict[str, str]] = []
+    for h in history_rows:
+        if h["role"] in ("user", "model"):
+            content = (h["content"] or "").strip()
+            if not content:
+                continue
+            if llm_messages and llm_messages[-1]["role"] == h["role"] and llm_messages[-1]["content"] == content:
+                continue
+            llm_messages.append({"role": h["role"], "content": content})
+    if not llm_messages or llm_messages[-1]["content"] != client_text:
+        llm_messages.append({"role": "user", "content": client_text})
+    return llm_messages
+
+
 def generate_agent_reply(
     conv: Dict[str, Any],
     lead: Dict[str, Any],
@@ -903,14 +1270,114 @@ def generate_agent_reply(
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Executa um turno completo de raciocínio comercial do agente para o cliente:
-    1. Verifica trava anti-fiscal obrigatória.
-    2. Verifica fechamento de negócio -> aciona fábrica de protótipo por IA e avisa o Chefe (+551999958516).
-    3. Verifica pedido de preço -> informa faixa de referência e dispara consulta ao Chefe (+551999958516).
-    4. Consulta LLM (`chave.env`) com fallback imediato para o motor especialista.
+    Executa um turno completo de raciocínio do agente respeitando o modo ativo:
+    - `pesquisa_dor`: pesquisa sutil sem vendas/preço/trava fiscal cega, extrai categorias de dor.
+    - `validacao_mvp`: apresenta/valida MVP sutilmente, captura feedback de lapidação ou quanto pagaria.
+    - `venda_comercial`: fluxo comercial padrão (trava anti-fiscal, ponte de preço, fechamento/protótipo).
     """
     settings = get_agent_settings(db_path)
+    mode = resolve_effective_conversation_mode(conv, settings)
     reqs = dict(conv.get("collected_requirements") or {})
+    reqs["ultima_fala_cliente"] = client_text.strip()
+    if sender_name:
+        reqs["nome_contato"] = sender_name.strip()
+
+    # ------------------------------------------------------------------
+    # MODO 1: PESQUISA SUTIL DE DORES (Etapa 1 - Sem venda / Sem trava fiscal)
+    # ------------------------------------------------------------------
+    if mode == "pesquisa_dor":
+        reqs = extract_research_pain_signals(client_text, reqs)
+        updated_conv = update_agent_conversation(
+            conversation_id=conv["id"],
+            conversation_mode="pesquisa_dor",
+            collected_requirements=reqs,
+            db_path=db_path,
+        ) or conv
+
+        llm_messages = _build_llm_history(conv["id"], client_text, limit=12, db_path=db_path)
+        sys_prompt = build_research_system_prompt(lead, updated_conv, settings)
+        llm_reply, provider = call_llm_chat(
+            sys_prompt, llm_messages, temperature=0.45, max_tokens=380, timeout_sec=10.0
+        )
+
+        cleaned = limpar_texto_whatsapp(llm_reply, max_chars=380) if llm_reply else ""
+        # Garante que em modo pesquisa a IA nunca vaze pitch de venda/preço ou recusa fiscal
+        if not cleaned or re.search(
+            r"(n[aã]o\s+fazemos\s+(nota|parte)\s+fiscal|R\$\s*\d|landing\s+page|or[cç]amento\s+de\s+site|posso\s+(te\s+)?mandar\s+o\s+link)",
+            cleaned,
+            re.IGNORECASE,
+        ):
+            cleaned = limpar_texto_whatsapp(
+                _specialist_research_reply(lead, client_text, reqs, settings),
+                max_chars=380,
+            )
+            provider = "specialist_research_engine"
+
+        return {
+            "reply": cleaned,
+            "action": "research_turn",
+            "mode": mode,
+            "provider": provider,
+            "research_signals": reqs,
+        }
+
+    # ------------------------------------------------------------------
+    # MODO 2: VALIDAÇÃO DE MVP & QUANTO PAGARIA (Etapa 3)
+    # ------------------------------------------------------------------
+    if mode == "validacao_mvp":
+        reqs = extract_mvp_validation_signals(client_text, reqs)
+        explicit_fiscal_emission = bool(
+            detect_fiscal_request(client_text)
+            and re.search(r"\b(emitir|emissor|gerar|transmitir)\b", client_text or "", re.IGNORECASE)
+        )
+        if explicit_fiscal_emission:
+            reqs["restricao_fiscal_informada"] = True
+
+        updated_conv = update_agent_conversation(
+            conversation_id=conv["id"],
+            conversation_mode="validacao_mvp",
+            collected_requirements=reqs,
+            db_path=db_path,
+        ) or conv
+
+        if explicit_fiscal_emission:
+            reply_text = (
+                "A emissão oficial de nota e transmissão na SEFAZ continua direto no sistema contábil de vocês pra não "
+                "mexer na parte fiscal. Nosso painel entra só pra automatizar o fluxo com o cliente e tirar trabalho manual. "
+                "Tirando a parte fiscal, o resto atenderia vocês?"
+            )
+            return {
+                "reply": limpar_texto_whatsapp(reply_text, max_chars=380),
+                "action": "mvp_fiscal_boundary",
+                "mode": mode,
+                "provider": "specialist_mvp_engine",
+                "research_signals": reqs,
+            }
+
+        llm_messages = _build_llm_history(conv["id"], client_text, limit=12, db_path=db_path)
+        sys_prompt = build_mvp_validation_system_prompt(lead, updated_conv, settings)
+        llm_reply, provider = call_llm_chat(
+            sys_prompt, llm_messages, temperature=0.45, max_tokens=380, timeout_sec=10.0
+        )
+        cleaned = limpar_texto_whatsapp(llm_reply, max_chars=380) if llm_reply else ""
+        if not cleaned:
+            cleaned = limpar_texto_whatsapp(
+                _specialist_mvp_reply(lead, client_text, reqs, settings),
+                max_chars=380,
+            )
+            provider = "specialist_mvp_engine"
+
+        return {
+            "reply": cleaned,
+            "action": "mvp_validation_turn",
+            "mode": mode,
+            "provider": provider,
+            "research_signals": reqs,
+        }
+
+    # ------------------------------------------------------------------
+    # MODO 3: VENDA COMERCIAL (Sites, LPs & Sistemas - Fluxo Legado)
+    # ------------------------------------------------------------------
     current_scope = reqs.get("scope_code") or (
         "SISTEMA_SOB_MEDIDA"
         if lead.get("recommended_service") == "SISTEMA_COMPLEXO"
@@ -918,9 +1385,6 @@ def generate_agent_reply(
     )
     scope_type = detect_scope_from_text(client_text, current_scope)
     reqs["scope_code"] = scope_type
-    reqs["ultima_fala_cliente"] = client_text.strip()
-    if sender_name:
-        reqs["nome_contato"] = sender_name.strip()
 
     has_fiscal = detect_fiscal_request(client_text)
     if has_fiscal:
@@ -960,6 +1424,7 @@ def generate_agent_reply(
         return {
             "reply": reply,
             "action": "deal_closed_prototype_generated",
+            "mode": mode,
             "prototype": proto,
             "scope_type": scope_type,
         }
@@ -986,31 +1451,20 @@ def generate_agent_reply(
             price_info=price_info,
         )
         return {
-            "reply": limpar_texto_whatsapp(reply_text),
+            "reply": limpar_texto_whatsapp(reply_text, max_chars=380),
             "action": "fiscal_guardrail" if has_fiscal else "price_consulted_boss",
+            "mode": mode,
             "price_consultation": price_info["consultation"] if price_info else None,
             "scope_type": scope_type,
         }
 
     # 4. Conversa consultiva via LLM (chave.env) + fallback especialista
-    history_rows = list_agent_messages(conv["id"], limit=8, db_path=db_path)
-    llm_messages: List[Dict[str, str]] = []
-    for h in history_rows:
-        if h["role"] in ("user", "model"):
-            content = (h["content"] or "").strip()
-            if not content:
-                continue
-            if llm_messages and llm_messages[-1]["role"] == h["role"] and llm_messages[-1]["content"] == content:
-                continue
-            llm_messages.append({"role": h["role"], "content": content})
-    if not llm_messages or llm_messages[-1]["content"] != client_text:
-        llm_messages.append({"role": "user", "content": client_text})
-
+    llm_messages = _build_llm_history(conv["id"], client_text, limit=12, db_path=db_path)
     sys_prompt = build_agent_system_prompt(lead, conv, settings)
-    llm_reply, provider = call_llm_chat(sys_prompt, llm_messages, temperature=0.45, max_tokens=220, timeout_sec=10.0)
+    llm_reply, provider = call_llm_chat(sys_prompt, llm_messages, temperature=0.45, max_tokens=380, timeout_sec=10.0)
 
     if llm_reply:
-        cleaned = limpar_texto_whatsapp(llm_reply)
+        cleaned = limpar_texto_whatsapp(llm_reply, max_chars=380)
         # Guardrail mecânico pós-LLM: se o modelo mencionar nota fiscal sem negar, substitui pelo especialista
         if detect_fiscal_request(cleaned) and "não fazemos" not in cleaned.lower() and "nao fazemos" not in cleaned.lower():
             cleaned = _specialist_commercial_reply(lead, conv, client_text, scope_type, True, None)
@@ -1020,6 +1474,7 @@ def generate_agent_reply(
         return {
             "reply": cleaned,
             "action": "negotiation_turn",
+            "mode": mode,
             "provider": provider,
             "scope_type": scope_type,
         }
@@ -1033,8 +1488,9 @@ def generate_agent_reply(
         price_info=None,
     )
     return {
-        "reply": limpar_texto_whatsapp(fallback_reply),
+        "reply": limpar_texto_whatsapp(fallback_reply, max_chars=380),
         "action": "negotiation_turn",
+        "mode": mode,
         "provider": "specialist_engine",
         "scope_type": scope_type,
     }
@@ -1116,13 +1572,40 @@ def process_conversation_turn(
         boss_phone = normalize_phone_digits(settings.get("boss_phone") or "551999958516")
         if boss_phone and not phones_match_br(conv["chatid"], boss_phone):
             lead_name = lead.get("title") or f"Lead #{lead['id']}"
-            boss_alert = (
-                f"🔔 *[Lead Respondeu no WhatsApp]*\n"
-                f"👤 *{lead_name}* ({lead.get('city') or 'SP'})\n"
-                f"💬 *Cliente:* \"{text}\"\n"
-                f"🤖 *Agente Respondeu:* \"{reply_text}\"\n\n"
-                f"📱 _(Se quiser assumir a conversa pelo WhatsApp, basta mandar uma mensagem pro cliente que a IA pausa automaticamente)_"
-            )
+            mode = result.get("mode") or resolve_effective_conversation_mode(conv, settings)
+            signals = result.get("research_signals") or {}
+            if mode == "pesquisa_dor":
+                dores_txt = ", ".join(signals.get("dores_categorias") or []) or "coletando ainda"
+                abertura_txt = signals.get("abertura_mvp") or "em aberto"
+                boss_alert = (
+                    f"🔬 *[Pesquisa de Dor - {lead_name} ({lead.get('city') or 'SP'})]*\n"
+                    f"💬 *Relato:* \"{text}\"\n"
+                    f"📌 *Dores detectadas:* {dores_txt}\n"
+                    f"🌱 *Abertura MVP:* {abertura_txt}\n"
+                    f"🤖 *Agente Respondeu:* \"{reply_text}\""
+                )
+            elif mode == "validacao_mvp":
+                preco_txt = signals.get("preco_disposto_pagar") or ""
+                lapid_txt = "; ".join(signals.get("feedback_lapidacao") or [])
+                extra_line = (
+                    f"🎯 *Valor citado:* {preco_txt}"
+                    if preco_txt
+                    else (f"🛠️ *Feedback p/ lapidar:* {lapid_txt}" if lapid_txt else "📊 *Status:* validando aderência")
+                )
+                boss_alert = (
+                    f"🧪 *[Validação MVP - {lead_name} ({lead.get('city') or 'SP'})]*\n"
+                    f"💬 *Cliente:* \"{text}\"\n"
+                    f"{extra_line}\n"
+                    f"🤖 *Agente Respondeu:* \"{reply_text}\""
+                )
+            else:
+                boss_alert = (
+                    f"🔔 *[Lead Respondeu no WhatsApp]*\n"
+                    f"👤 *{lead_name}* ({lead.get('city') or 'SP'})\n"
+                    f"💬 *Cliente:* \"{text}\"\n"
+                    f"🤖 *Agente Respondeu:* \"{reply_text}\"\n\n"
+                    f"📱 _(Se quiser assumir a conversa pelo WhatsApp, basta mandar uma mensagem pro cliente que a IA pausa automaticamente)_"
+                )
             send_whatsapp_text(boss_phone, boss_alert, db_path=db_path)
     except Exception as e:
         print(f"[agent] Aviso ao notificar Chefe sobre resposta do lead: {e}")
@@ -1133,6 +1616,8 @@ def process_conversation_turn(
         "lead_id": lead["id"],
         "reply": reply_text,
         "action": result.get("action"),
+        "mode": result.get("mode"),
+        "research_signals": result.get("research_signals"),
         "price_consultation": result.get("price_consultation"),
         "prototype": result.get("prototype"),
         "delivery": delivery,

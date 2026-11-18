@@ -23,6 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 _SEGMENTS = [
     ("construtoras", "Construtoras e Engenharia", r"constru|incorporad|engenharia|empreendimento|loteamento|\bobras?\b", 1.10, 4),
     ("imobiliarias", "Imobiliárias e Corretores", r"imobili|corretor|corretora|\bimoveis\b", 1.05, 5),
+    ("contabilidade", "Contabilidade e Consultoria", r"contab|contador|auditor|assessoria fiscal|bpo financeiro", 1.05, 8),
     ("advocacia", "Advocacia e Jurídico", r"advoca|advog|juridic|\bdireito\b", 1.08, 6),
     ("odontologia", "Odontologia", r"dent|odonto|ortodon|implante|sorriso", 1.10, 8),
     ("psicologia", "Psicologia e Terapias", r"psic|psi(?=\W|$)|terapeut|psicanal", 0.85, 7),
@@ -37,8 +38,8 @@ _SEGMENT_META = {s[0]: {"label": s[1], "ticket": s[3], "fit": s[4]} for s in _SE
 _SEGMENT_META[_OTHER_SEGMENT[0]] = {"label": _OTHER_SEGMENT[1], "ticket": _OTHER_SEGMENT[2], "fit": _OTHER_SEGMENT[3]}
 _SEGMENT_REGEX = [(s[0], re.compile(s[2])) for s in _SEGMENTS]
 
-_HIGH_TICKET_SEGMENTS = {"odontologia", "advocacia", "construtoras", "estetica"}
-_COMPLEX_NEED_SEGMENTS = {"odontologia", "veterinaria", "advocacia", "construtoras", "imobiliarias", "saude"}
+_HIGH_TICKET_SEGMENTS = {"odontologia", "advocacia", "construtoras", "estetica", "contabilidade"}
+_COMPLEX_NEED_SEGMENTS = {"odontologia", "veterinaria", "advocacia", "construtoras", "imobiliarias", "saude", "contabilidade"}
 
 _INSTITUTION_REGEX = re.compile(
     r"\.gov\.br|\.edu\.br|prefeitura|universidade|faculdade|\bunimep\b|posto de saude|\bupa\b|santa casa|\bubs\b",
@@ -563,6 +564,7 @@ def prepare_queue_batch(
     segment: Optional[str] = None,
     tiers: Optional[Iterable[str]] = None,
     only_missing_to_target: bool = False,
+    mode: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
@@ -572,8 +574,16 @@ def prepare_queue_batch(
     from app.database import (
         br_phone_variants,
         enqueue_outreach,
+        get_agent_settings,
         list_leads,
         list_outreach_queue,
+        normalize_agent_mode,
+    )
+
+    settings = get_agent_settings(db_path=db_path)
+    effective_mode = normalize_agent_mode(
+        mode or settings.get("agent_mode"),
+        default="venda_comercial",
     )
 
     queue = list_outreach_queue(limit=100000, db_path=db_path)
@@ -638,19 +648,38 @@ def prepare_queue_batch(
         scripts = lead.get("outreach_scripts") or {}
         if not isinstance(scripts, dict):
             scripts = {}
-        body = (scripts.get("whatsapp") or "").strip()
-        if not body:
-            title = (lead.get("title") or "sua empresa").strip()
-            city = (lead.get("city") or "sua região").strip()
-            body = (
-                f"Oi, tudo bem? É da {title}?\n\n"
-                f"Vi o perfil de vocês aqui no Google em {city} e passei porque quem busca pelo serviço "
-                f"de vocês hoje não encontra um botão rápido pra chamar direto no WhatsApp.\n\n"
-                f"A gente ajuda negócios da região a captarem mais clientes particulares pelo Google todo dia. "
-                f"Faz sentido conversarmos rapidinho sobre isso?"
-            )
+        title = (lead.get("title") or "sua empresa").strip()
+        city = (lead.get("city") or "sua região").strip()
+        if effective_mode == "pesquisa_dor":
+            body = (scripts.get("whatsapp_pesquisa") or "").strip()
+            if not body:
+                body = (
+                    f"Oi, tudo bem? É da {title}?\n\n"
+                    f"Tô fazendo uma pesquisa rápida com escritórios aqui de {city} pra entender qual é hoje "
+                    f"a maior dor de cabeça de vocês na rotina ou no contato com clientes (não é venda não). "
+                    f"O que mais toma tempo aí no dia a dia?"
+                )
+        elif effective_mode == "validacao_mvp":
+            body = (scripts.get("whatsapp_mvp") or "").strip()
+            if not body:
+                body = (
+                    f"Oi, tudo bem? Lembra que conversamos sobre a rotina da {title}?\n\n"
+                    f"Montamos uma primeira versão simples focada naquele gargalo. Posso te mostrar pra você me "
+                    f"dizer se atende vocês e quanto pagaria por algo assim?"
+                )
+        else:
+            body = (scripts.get("whatsapp") or "").strip()
+            if not body:
+                body = (
+                    f"Oi, tudo bem? É da {title}?\n\n"
+                    f"Vi o perfil de vocês aqui no Google em {city} e passei porque quem busca pelo serviço "
+                    f"de vocês hoje não encontra um botão rápido pra chamar direto no WhatsApp.\n\n"
+                    f"Nós ajudamos empresas a atrair clientes que procuram seus serviços no Google diretamente para o WhatsApp. "
+                    f"Faz sentido conversarmos rapidinho sobre isso?"
+                )
 
         diag_ctx = dict(scripts.get("automation_payload") or {})
+        diag_ctx["agent_mode"] = effective_mode
         diag_ctx.setdefault("primary_pain", lead.get("primary_pain"))
         diag_ctx.setdefault("recommended_service", lead.get("recommended_service"))
         diag_ctx.setdefault("opportunity_score", lead.get("opportunity_score"))
@@ -685,6 +714,7 @@ def prepare_queue_batch(
         "already_full": False,
         "day": day,
         "scheduled_for": scheduled_for,
+        "mode": effective_mode,
     }
 
 
@@ -703,6 +733,7 @@ def auto_replenish_queue(db_path: Optional[str] = None) -> Dict[str, Any]:
         day=1,
         per_day=batch_size,
         only_missing_to_target=True,
+        mode=settings.get("agent_mode"),
         db_path=db_path,
     )
     res["enabled"] = True
