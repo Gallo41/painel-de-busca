@@ -66,6 +66,12 @@ class QueuePrepareBatchRequest(BaseModel):
         False,
         description="Se True, inclui também números fixos comerciais após os celulares móveis",
     )
+    accounting_research_quota: int = Field(
+        0,
+        ge=0,
+        le=50,
+        description="Quantidade de escritórios de contabilidade (com script de pesquisa sutil) para incluir em cada lote diário (ex: 3 em lote de 10)",
+    )
     mode: Optional[str] = Field(None, description="'apenas_disparo', 'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
 
 

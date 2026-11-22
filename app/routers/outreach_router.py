@@ -106,6 +106,7 @@ def api_prepare_outreach_batch(payload: Optional[QueuePrepareBatchRequest] = Non
         only_missing_to_target=req.only_missing_to_target,
         only_no_website=req.only_no_website,
         include_landline_fallback=req.include_landline_fallback,
+        accounting_research_quota=req.accounting_research_quota,
         mode=req.mode,
     )
 

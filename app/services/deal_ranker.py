@@ -571,12 +571,16 @@ def prepare_queue_batch(
     only_missing_to_target: bool = False,
     only_no_website: bool = False,
     include_landline_fallback: bool = False,
+    accounting_research_quota: int = 0,
     mode: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Prepara um lote de leads elegíveis (`outreach_ready`) na fila `outreach_queue` com
     `status='ready'`. Não dispara mensagens: aguarda confirmação na aba Agente & Fila.
+    Quando `accounting_research_quota > 0` (ex: 3 em lote de 10), combina em cada dia:
+      - (per_day - quota) leads sem site para divulgação de site
+      - (quota) escritórios de contabilidade com o script sutil de pesquisa de dor contábil
     """
     from app.database import (
         br_phone_variants,
@@ -594,8 +598,10 @@ def prepare_queue_batch(
     )
 
     queue = list_outreach_queue(limit=100000, db_path=db_path)
-    ready_now = sum(1 for q in queue if q.get("status") == "ready" and q.get("channel") == "whatsapp")
+    ready_items = [q for q in queue if q.get("status") == "ready" and q.get("channel") == "whatsapp"]
+    ready_now = len(ready_items)
     per_day = max(1, min(100, int(per_day or 10)))
+    acc_quota = max(0, min(per_day, int(accounting_research_quota or 0)))
 
     if only_missing_to_target:
         needed = max(0, per_day - ready_now)
@@ -619,37 +625,70 @@ def prepare_queue_batch(
 
     leads = list_leads(limit=100000, db_path=db_path)
     ranked = rank_leads(leads, contacted_lead_ids=queued_lead_ids)
-    pool = [
-        r for r in ranked
-        if (not segment or r["segment"]["slug"] == segment)
-        and (not only_no_website or _is_no_website_lead(r["lead"]))
-    ]
     allowed_tiers = [t.upper() for t in (tiers or ("A", "B", "C", "D"))]
+    blocking = {
+        "TELEFONE_DUPLICADO",
+        "JA_NA_FILA",
+        "EM_ANDAMENTO",
+        "DESCARTADO_MANUALMENTE",
+        "INSTITUICAO_PUBLICA_OU_ENSINO",
+        "LEAD_SIMULADO",
+    }
 
-    # Se include_landline_fallback ou only_no_website estiver ativo, permite que leads sem site com
-    # telefone fixo comercial entrem na sequência após todos os celulares WhatsApp diretos
-    if include_landline_fallback or only_no_website:
-        blocking = {
-            "TELEFONE_DUPLICADO",
-            "JA_NA_FILA",
-            "EM_ANDAMENTO",
-            "DESCARTADO_MANUALMENTE",
-            "INSTITUICAO_PUBLICA_OU_ENSINO",
-            "LEAD_SIMULADO",
-        }
-        mobile_ready = [
-            r for r in pool
+    def _eligible_ordered(items_pool: List[Dict[str, Any]], allow_landline: bool) -> List[Dict[str, Any]]:
+        mob = [
+            r for r in items_pool
             if r["outreach_ready"] and r["close_chance"]["tier"] in set(allowed_tiers)
         ]
-        landline_ready = [
-            r for r in pool
+        if not allow_landline:
+            return mob
+        land = [
+            r for r in items_pool
             if (not r["outreach_ready"])
             and r["close_chance"]["channel"] == "telefone"
             and r["close_chance"]["tier"] != "EXCLUIDO"
             and r["close_chance"]["tier"] in set(allowed_tiers)
             and not (blocking & set(r["close_chance"]["flags"]))
         ]
-        combined_ready = mobile_ready + landline_ready
+        return mob + land
+
+    if acc_quota > 0 and not segment:
+        non_acc_raw = [
+            r for r in ranked
+            if r["segment"]["slug"] != "contabilidade"
+            and (not only_no_website or _is_no_website_lead(r["lead"]))
+        ]
+        # Contabilidades: prioriza primeiro as sem site com celular direto, depois as demais com celular direto, depois fixo
+        acc_no_site = [r for r in ranked if r["segment"]["slug"] == "contabilidade" and _is_no_website_lead(r["lead"])]
+        acc_with_site = [r for r in ranked if r["segment"]["slug"] == "contabilidade" and not _is_no_website_lead(r["lead"])]
+
+        site_candidates = _eligible_ordered(non_acc_raw, allow_landline=(include_landline_fallback or only_no_website))
+        acc_candidates = (
+            _eligible_ordered(acc_no_site, allow_landline=False)
+            + _eligible_ordered(acc_with_site, allow_landline=False)
+            + [r for r in _eligible_ordered(acc_no_site, allow_landline=True) if r["close_chance"]["channel"] == "telefone"]
+        )
+        for a in acc_candidates:
+            a["_use_research_script"] = True
+
+        site_per_day = max(0, per_day - acc_quota)
+        combined_ready = []
+        s_idx, a_idx = 0, 0
+        while s_idx < len(site_candidates) or a_idx < len(acc_candidates):
+            day_chunk = []
+            while len(day_chunk) < site_per_day and s_idx < len(site_candidates):
+                day_chunk.append(site_candidates[s_idx])
+                s_idx += 1
+            while len(day_chunk) < per_day and a_idx < len(acc_candidates):
+                day_chunk.append(acc_candidates[a_idx])
+                a_idx += 1
+            while len(day_chunk) < per_day and s_idx < len(site_candidates):
+                day_chunk.append(site_candidates[s_idx])
+                s_idx += 1
+            if not day_chunk:
+                break
+            combined_ready.extend(day_chunk)
+
         plan = []
         cur_date = date.today() + timedelta(days=1)
         for i in range(0, len(combined_ready), per_day):
@@ -662,16 +701,35 @@ def prepare_queue_batch(
             })
             cur_date += timedelta(days=1)
     else:
-        plan = build_outreach_plan(
-            pool,
-            per_day=per_day,
-            start_date=date.today() + timedelta(days=1),
-            tiers=allowed_tiers,
-        )
-        combined_ready = [
-            r for r in pool
-            if r["outreach_ready"] and r["close_chance"]["tier"] in set(allowed_tiers)
+        pool = [
+            r for r in ranked
+            if (not segment or r["segment"]["slug"] == segment)
+            and (not only_no_website or _is_no_website_lead(r["lead"]))
         ]
+        if include_landline_fallback or only_no_website:
+            combined_ready = _eligible_ordered(pool, allow_landline=True)
+            plan = []
+            cur_date = date.today() + timedelta(days=1)
+            for i in range(0, len(combined_ready), per_day):
+                while cur_date.weekday() >= 5:
+                    cur_date += timedelta(days=1)
+                plan.append({
+                    "day": len(plan) + 1,
+                    "date": cur_date.isoformat(),
+                    "leads": combined_ready[i:i + per_day],
+                })
+                cur_date += timedelta(days=1)
+        else:
+            plan = build_outreach_plan(
+                pool,
+                per_day=per_day,
+                start_date=date.today() + timedelta(days=1),
+                tiers=allowed_tiers,
+            )
+            combined_ready = [
+                r for r in pool
+                if r["outreach_ready"] and r["close_chance"]["tier"] in set(allowed_tiers)
+            ]
 
     if only_missing_to_target:
         candidates = combined_ready
@@ -699,14 +757,15 @@ def prepare_queue_batch(
             scripts = {}
         title = (lead.get("title") or "sua empresa").strip()
         city = (lead.get("city") or "sua região").strip()
-        if effective_mode == "pesquisa_dor":
+        use_research_script = bool(it.get("_use_research_script")) or effective_mode == "pesquisa_dor"
+        if use_research_script:
             body = (scripts.get("whatsapp_pesquisa") or "").strip()
             if not body:
                 body = (
                     f"Oi, tudo bem? É da {title}?\n\n"
-                    f"Tô fazendo uma pesquisa rápida com escritórios aqui de {city} pra entender qual é hoje "
-                    f"a maior dor de cabeça de vocês na rotina ou no contato com clientes (não é venda não). "
-                    f"O que mais toma tempo aí no dia a dia?"
+                    f"Aqui é da região de {city} — a gente desenvolve sistemas e tá fazendo uma pesquisa rápida "
+                    f"com escritórios de contabilidade (não é venda não). Qual é hoje a maior dor de cabeça "
+                    f"de vocês na rotina contábil ou na troca de documentos com os clientes?"
                 )
         elif effective_mode == "validacao_mvp":
             body = (scripts.get("whatsapp_mvp") or "").strip()
@@ -729,6 +788,7 @@ def prepare_queue_batch(
 
         diag_ctx = dict(scripts.get("automation_payload") or {})
         diag_ctx["agent_mode"] = effective_mode
+        diag_ctx["campaign_track"] = "pesquisa_contabilidade" if use_research_script else "venda_site_sem_site"
         diag_ctx.setdefault("primary_pain", lead.get("primary_pain"))
         diag_ctx.setdefault("recommended_service", lead.get("recommended_service"))
         diag_ctx.setdefault("opportunity_score", lead.get("opportunity_score"))
@@ -770,7 +830,7 @@ def prepare_queue_batch(
 def auto_replenish_queue(db_path: Optional[str] = None) -> Dict[str, Any]:
     """
     Se `auto_prepare_queue` estiver ativo nas configurações, completa a fila de aprovação
-    até `auto_prepare_batch_size` (padrão 10) com os melhores leads ainda não abordados.
+    até `auto_prepare_batch_size` (padrão 10: 7 sem site + 3 contabilidade pesquisa) com os melhores leads ainda não abordados.
     """
     from app.database import get_agent_settings
 
@@ -780,12 +840,14 @@ def auto_replenish_queue(db_path: Optional[str] = None) -> Dict[str, Any]:
     batch_size = int(settings.get("auto_prepare_batch_size") or 10)
     mode = settings.get("agent_mode") or "apenas_disparo"
     only_no_site = mode == "apenas_disparo"
+    acc_quota = 3 if (only_no_site and batch_size >= 5) else 0
     res = prepare_queue_batch(
         day=1,
         per_day=batch_size,
         only_missing_to_target=True,
         only_no_website=only_no_site,
         include_landline_fallback=only_no_site,
+        accounting_research_quota=acc_quota,
         mode=mode,
         db_path=db_path,
     )

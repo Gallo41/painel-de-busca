@@ -1462,8 +1462,8 @@ async function buildAgentFullDashboardHtml() {
     <div class="agent-section-bar">
       <div class="d-label" style="margin:0">1. Fila Diária de Disparo (${visibleItems.length} na fila · ${readyCount} prontos para enviar a 1ª mensagem)</div>
       <div class="agent-section-actions">
-        <button class="btn btn-sm" type="button" onclick="prepareNoWebsiteBatch(10)" title="Prepara os próximos 10 leads sem site na fila (apenas 1ª mensagem, sem IA responder depois)">🌐 Puxar +10 Sem Site (10/dia)</button>
-        <button class="btn btn-sm" type="button" onclick="prepareAccountingResearchBatch(${batchTarget})" title="Prepara lote de contabilidades na fila com abordagem sutil de pesquisa (sem enviar)">📋 Lote Contabilidades (Pesquisa)</button>
+        <button class="btn btn-sm" type="button" onclick="prepareNoWebsiteBatch(10)" title="Prepara o lote diário de 10 leads (7 Sem Site p/ venda + 3 Contabilidades p/ pesquisa sutil)">🌐 Puxar Lote do Dia (7 Sem Site + 3 Contab)</button>
+        <button class="btn btn-sm" type="button" onclick="prepareAccountingResearchBatch(${batchTarget})" title="Prepara lote só de contabilidades na fila com abordagem sutil de pesquisa">📋 Só Contabilidades (Pesquisa)</button>
         ${
           readyCount < batchTarget
             ? `<button class="btn btn-sm" type="button" onclick="replenishQueueBatch(${batchTarget})">🔄 Completar Lote (${batchTarget})</button>`
@@ -1507,6 +1507,7 @@ async function prepareNoWebsiteBatch(batchSize) {
       only_missing_to_target: true,
       only_no_website: true,
       include_landline_fallback: true,
+      accounting_research_quota: 3,
       mode: "apenas_disparo",
     }),
   });
@@ -1588,6 +1589,7 @@ async function replenishQueueBatch(batchSize) {
       only_missing_to_target: true,
       only_no_website: true,
       include_landline_fallback: true,
+      accounting_research_quota: 3,
     }),
   });
   await refreshAgentViews();

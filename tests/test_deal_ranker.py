@@ -480,12 +480,12 @@ def test_prepare_queue_batch_only_no_website_10_per_day(tmp_path, monkeypatch):
             skip_live_network=True,
             db_path=db_file,
         )
-    for idx in range(1, 3):
+    for idx in range(1, 5):
         process_and_save_lead(
             {
-                "title": f"Escritório Fixo Sem Site {idx}",
+                "title": f"Escritório Contábil Sem Site {idx}",
                 "category": "Contabilidade",
-                "phone": f"(19) 3433-{idx:04d}",
+                "phone": f"(19) 99433-{idx:04d}",
                 "website": "",
                 "city": "Piracicaba",
                 "state": "SP",
@@ -502,6 +502,7 @@ def test_prepare_queue_batch_only_no_website_10_per_day(tmp_path, monkeypatch):
         per_day=10,
         only_no_website=True,
         include_landline_fallback=True,
+        accounting_research_quota=3,
         mode="apenas_disparo",
         db_path=db_file,
     )
@@ -510,5 +511,8 @@ def test_prepare_queue_batch_only_no_website_10_per_day(tmp_path, monkeypatch):
     q_items = list_outreach_queue(status="ready", db_path=db_file)
     assert len(q_items) == 10
     assert all("Empresa Com Site" not in (it.get("lead_title") or "") for it in q_items)
+    tracks = [(it.get("diagnostic_context") or {}).get("campaign_track") for it in q_items]
+    assert tracks.count("venda_site_sem_site") == 7
+    assert tracks.count("pesquisa_contabilidade") == 3
 
 
