@@ -716,3 +716,49 @@ def test_ai_provider_strips_thinking_and_uses_active_models(monkeypatch):
     assert called_models == ["nvidia/nemotron-3.5-lightning-30b-a3b"]
 
 
+def test_apenas_disparo_mode_sends_first_message_and_never_auto_replies(agent_client: TestClient):
+    from app.services.whatsapp_agent import OUTBOX_LOG
+
+    OUTBOX_LOG.clear()
+    agent_client.put("/api/agent/settings", json={"agent_mode": "apenas_disparo", "auto_prepare_batch_size": 10})
+    lead_id = _create_sample_lead(agent_client)
+    queue_id = agent_client.post(
+        "/api/outreach/enqueue",
+        json={"lead_ids": [lead_id], "channels": ["whatsapp"], "mode": "apenas_disparo"},
+    ).json()["queue_ids"][0]
+
+    r_send = agent_client.post(f"/api/outreach/{queue_id}/confirm-send", json={})
+    assert r_send.status_code == 200
+    data_send = r_send.json()
+    assert data_send["ok"] is True
+    assert data_send["conversation"]["conversation_mode"] == "apenas_disparo"
+    assert data_send["conversation"]["status"] == "paused_by_human"
+    assert len(OUTBOX_LOG) == 1
+
+    # Quando o cliente responde no WhatsApp, o sistema registra a mensagem e atualiza o status do lead,
+    # mas NÃO aciona a IA e NÃO envia nenhuma resposta automática.
+    r_reply = agent_client.post(
+        "/api/agent/webhook?immediate=true",
+        json={
+            "EventType": "messages",
+            "message": {
+                "fromMe": False,
+                "isGroup": False,
+                "type": "text",
+                "chatid": "5519999958516@s.whatsapp.net",
+                "text": "Oi! Tenho interesse sim, como funciona?",
+            },
+        },
+    )
+    assert r_reply.status_code == 200
+    rep = r_reply.json()
+    assert rep["ok"] is True
+    assert rep["ignored"] is True
+    assert rep["reason"] == "first_message_only_human_negotiates"
+    # Nenhuma mensagem extra foi enviada pela IA
+    assert len(OUTBOX_LOG) == 1
+    lead_after = agent_client.get(f"/api/leads/{lead_id}").json()
+    assert lead_after["lead_status"] == "respondeu"
+
+
+

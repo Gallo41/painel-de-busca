@@ -551,6 +551,16 @@ def confirm_and_send_queue_item(
         db_path=db_path,
     )
 
+    if effective_mode == "apenas_disparo":
+        update_agent_conversation(
+            conversation_id=conv["id"],
+            status="paused_by_human",
+            paused_until=None,
+            pause_reason="apenas_1a_mensagem_humano_negocia",
+            conversation_mode="apenas_disparo",
+            db_path=db_path,
+        )
+
     updated_queue = update_outreach_status(
         queue_id=queue_id,
         status="sent",
@@ -1771,10 +1781,29 @@ def process_incoming_webhook(
     if not texto:
         return {"ok": False, "ignored": True, "reason": "empty_text"}
 
-    # 7. Conversa autorizada e ativa? (Se humano pausou manualmente, respeita silêncio)
+    # 7. Conversa autorizada e ativa? (Se humano pausou manualmente ou modo apenas_disparo, respeita silêncio)
     conv = get_active_conversation_by_chatid(chatid_clean, db_path=db_path)
     if not conv:
         return {"ok": False, "ignored": True, "reason": "no_authorized_conversation"}
+    if resolve_effective_conversation_mode(conv, settings) == "apenas_disparo":
+        append_agent_message(
+            conversation_id=conv["id"],
+            role="user",
+            direction="inbound",
+            content=texto,
+            external_message_id=str(msg.get("messageid") or ""),
+            db_path=db_path,
+        )
+        lead = get_lead(conv["lead_id"], db_path=db_path)
+        if lead and lead.get("lead_status") in ("novo", "analisado", "contatado"):
+            update_lead_management(lead["id"], lead_status="respondeu", db_path=db_path)
+        return {
+            "ok": True,
+            "ignored": True,
+            "reason": "first_message_only_human_negotiates",
+            "conversation_id": conv["id"],
+            "lead_id": conv["lead_id"],
+        }
     if is_conversation_paused(conv, db_path=db_path):
         return {"ok": False, "ignored": True, "reason": "conversation_paused_by_human"}
 

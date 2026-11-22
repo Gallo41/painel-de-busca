@@ -252,7 +252,7 @@ async function anPreparePlanDay() {
     const res = await fetch("/api/outreach/prepare-batch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ day: AN.prepDay || 1, per_day: 20 }),
+      body: JSON.stringify({ day: AN.prepDay || 1, per_day: 10, only_no_website: true, include_landline_fallback: true }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);

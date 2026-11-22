@@ -95,7 +95,7 @@ def api_enqueue_outreach(payload: OutreachEnqueueRequest) -> Dict[str, Any]:
 def api_prepare_outreach_batch(payload: Optional[QueuePrepareBatchRequest] = None) -> Dict[str, Any]:
     """
     Prepara automaticamente o próximo lote de leads ranqueados (Dia 1..N) na fila `ready`,
-    respeitando apenas celular válido e sem repetir telefone/lead. Não dispara mensagens.
+    respeitando apenas celular válido (ou fixo comercial se habilitado) e sem repetir telefone/lead. Não dispara mensagens.
     """
     req = payload or QueuePrepareBatchRequest()
     return prepare_queue_batch(
@@ -104,6 +104,8 @@ def api_prepare_outreach_batch(payload: Optional[QueuePrepareBatchRequest] = Non
         segment=req.segment,
         tiers=req.tiers,
         only_missing_to_target=req.only_missing_to_target,
+        only_no_website=req.only_no_website,
+        include_landline_fallback=req.include_landline_fallback,
         mode=req.mode,
     )
 

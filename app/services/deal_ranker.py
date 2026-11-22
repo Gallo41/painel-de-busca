@@ -558,12 +558,19 @@ def compact_item(it: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _is_no_website_lead(lead: Dict[str, Any]) -> bool:
+    website = (lead.get("website") or "").strip()
+    return (not bool(lead.get("has_website"))) or (not website)
+
+
 def prepare_queue_batch(
     day: int = 1,
-    per_day: int = 20,
+    per_day: int = 10,
     segment: Optional[str] = None,
     tiers: Optional[Iterable[str]] = None,
     only_missing_to_target: bool = False,
+    only_no_website: bool = False,
+    include_landline_fallback: bool = False,
     mode: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -588,7 +595,7 @@ def prepare_queue_batch(
 
     queue = list_outreach_queue(limit=100000, db_path=db_path)
     ready_now = sum(1 for q in queue if q.get("status") == "ready" and q.get("channel") == "whatsapp")
-    per_day = max(1, min(100, int(per_day or 20)))
+    per_day = max(1, min(100, int(per_day or 10)))
 
     if only_missing_to_target:
         needed = max(0, per_day - ready_now)
@@ -612,20 +619,62 @@ def prepare_queue_batch(
 
     leads = list_leads(limit=100000, db_path=db_path)
     ranked = rank_leads(leads, contacted_lead_ids=queued_lead_ids)
-    pool = [r for r in ranked if not segment or r["segment"]["slug"] == segment]
-    allowed_tiers = [t.upper() for t in (tiers or ("A", "B", "C"))]
-    plan = build_outreach_plan(
-        pool,
-        per_day=per_day,
-        start_date=date.today() + timedelta(days=1),
-        tiers=allowed_tiers,
-    )
+    pool = [
+        r for r in ranked
+        if (not segment or r["segment"]["slug"] == segment)
+        and (not only_no_website or _is_no_website_lead(r["lead"]))
+    ]
+    allowed_tiers = [t.upper() for t in (tiers or ("A", "B", "C", "D"))]
 
-    if only_missing_to_target:
-        candidates = [
+    # Se include_landline_fallback ou only_no_website estiver ativo, permite que leads sem site com
+    # telefone fixo comercial entrem na sequência após todos os celulares WhatsApp diretos
+    if include_landline_fallback or only_no_website:
+        blocking = {
+            "TELEFONE_DUPLICADO",
+            "JA_NA_FILA",
+            "EM_ANDAMENTO",
+            "DESCARTADO_MANUALMENTE",
+            "INSTITUICAO_PUBLICA_OU_ENSINO",
+            "LEAD_SIMULADO",
+        }
+        mobile_ready = [
             r for r in pool
             if r["outreach_ready"] and r["close_chance"]["tier"] in set(allowed_tiers)
         ]
+        landline_ready = [
+            r for r in pool
+            if (not r["outreach_ready"])
+            and r["close_chance"]["channel"] == "telefone"
+            and r["close_chance"]["tier"] != "EXCLUIDO"
+            and r["close_chance"]["tier"] in set(allowed_tiers)
+            and not (blocking & set(r["close_chance"]["flags"]))
+        ]
+        combined_ready = mobile_ready + landline_ready
+        plan = []
+        cur_date = date.today() + timedelta(days=1)
+        for i in range(0, len(combined_ready), per_day):
+            while cur_date.weekday() >= 5:
+                cur_date += timedelta(days=1)
+            plan.append({
+                "day": len(plan) + 1,
+                "date": cur_date.isoformat(),
+                "leads": combined_ready[i:i + per_day],
+            })
+            cur_date += timedelta(days=1)
+    else:
+        plan = build_outreach_plan(
+            pool,
+            per_day=per_day,
+            start_date=date.today() + timedelta(days=1),
+            tiers=allowed_tiers,
+        )
+        combined_ready = [
+            r for r in pool
+            if r["outreach_ready"] and r["close_chance"]["tier"] in set(allowed_tiers)
+        ]
+
+    if only_missing_to_target:
+        candidates = combined_ready
         scheduled_for = plan[0]["date"] if plan else None
     elif 1 <= day <= len(plan):
         candidates = plan[day - 1]["leads"]
@@ -721,19 +770,23 @@ def prepare_queue_batch(
 def auto_replenish_queue(db_path: Optional[str] = None) -> Dict[str, Any]:
     """
     Se `auto_prepare_queue` estiver ativo nas configurações, completa a fila de aprovação
-    até `auto_prepare_batch_size` (padrão 20) com os melhores leads ainda não abordados.
+    até `auto_prepare_batch_size` (padrão 10) com os melhores leads ainda não abordados.
     """
     from app.database import get_agent_settings
 
     settings = get_agent_settings(db_path=db_path)
     if not settings.get("auto_prepare_queue", True):
         return {"enabled": False, "enqueued_count": 0}
-    batch_size = int(settings.get("auto_prepare_batch_size") or 20)
+    batch_size = int(settings.get("auto_prepare_batch_size") or 10)
+    mode = settings.get("agent_mode") or "apenas_disparo"
+    only_no_site = mode == "apenas_disparo"
     res = prepare_queue_batch(
         day=1,
         per_day=batch_size,
         only_missing_to_target=True,
-        mode=settings.get("agent_mode"),
+        only_no_website=only_no_site,
+        include_landline_fallback=only_no_site,
+        mode=mode,
         db_path=db_path,
     )
     res["enabled"] = True

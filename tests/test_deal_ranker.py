@@ -437,3 +437,78 @@ def test_segment_detects_contabilidade_and_prepare_batch_pesquisa_mode(tmp_path,
     assert "pesquisa" in queue[0]["message_body"].lower()
     assert len(OUTBOX_LOG) == 0
 
+
+def test_prepare_queue_batch_only_no_website_10_per_day(tmp_path, monkeypatch):
+    from app.database import init_db, list_outreach_queue
+    from app.services.outreach_generator import process_and_save_lead
+    from app.services.deal_ranker import prepare_queue_batch
+
+    db_file = str(tmp_path / "no_site.db")
+    monkeypatch.setenv("PAINEL_DB_PATH", db_file)
+    init_db(db_path=db_file)
+
+    # 1 lead COM site (não deve entrar quando only_no_website=True)
+    process_and_save_lead(
+        {
+            "title": "Empresa Com Site",
+            "category": "Odontologia",
+            "phone": "(19) 99111-0001",
+            "website": "https://empresacomsite.com.br",
+            "city": "Piracicaba",
+            "state": "SP",
+            "niche_slug": "clinicas-odontologicas",
+            "review_count": 200,
+        },
+        run_xray=True,
+        skip_live_network=True,
+        db_path=db_file,
+    )
+    # 12 leads SEM site (10 celulares + 2 fixos comerciais)
+    for idx in range(1, 11):
+        process_and_save_lead(
+            {
+                "title": f"Clínica Sem Site {idx}",
+                "category": "Odontologia",
+                "phone": f"(19) 99222-{idx:04d}",
+                "website": "",
+                "city": "Piracicaba",
+                "state": "SP",
+                "niche_slug": "clinicas-odontologicas",
+                "review_count": 50 + idx,
+            },
+            run_xray=True,
+            skip_live_network=True,
+            db_path=db_file,
+        )
+    for idx in range(1, 3):
+        process_and_save_lead(
+            {
+                "title": f"Escritório Fixo Sem Site {idx}",
+                "category": "Contabilidade",
+                "phone": f"(19) 3433-{idx:04d}",
+                "website": "",
+                "city": "Piracicaba",
+                "state": "SP",
+                "niche_slug": "contabilidade-consultoria",
+                "review_count": 30 + idx,
+            },
+            run_xray=True,
+            skip_live_network=True,
+            db_path=db_file,
+        )
+
+    day1 = prepare_queue_batch(
+        day=1,
+        per_day=10,
+        only_no_website=True,
+        include_landline_fallback=True,
+        mode="apenas_disparo",
+        db_path=db_file,
+    )
+    assert day1["enqueued_count"] == 10
+    assert day1["mode"] == "apenas_disparo"
+    q_items = list_outreach_queue(status="ready", db_path=db_file)
+    assert len(q_items) == 10
+    assert all("Empresa Com Site" not in (it.get("lead_title") or "") for it in q_items)
+
+

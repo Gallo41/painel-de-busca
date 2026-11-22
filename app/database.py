@@ -1195,7 +1195,7 @@ def phones_match_br(phone_a: str, phone_b: str) -> bool:
     return bool(va and vb and va.intersection(vb))
 
 
-VALID_AGENT_MODES = ("pesquisa_dor", "validacao_mvp", "venda_comercial")
+VALID_AGENT_MODES = ("apenas_disparo", "pesquisa_dor", "validacao_mvp", "venda_comercial")
 
 
 def normalize_agent_mode(mode: Optional[str], default: str = "venda_comercial") -> str:

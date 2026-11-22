@@ -12,9 +12,9 @@
     "semantic_hash": "0f7ed5a48b7b8ae81a782ec4053f3acf"
   },
   "app/database.py": {
-    "mtime": 1795012636.499743,
-    "seen": 1795012765.0723708,
-    "ast_hash": "971059a4a4038d8acb9a02808f7686c4",
+    "mtime": 1795374148.7737324,
+    "seen": 1795374536.2589788,
+    "ast_hash": "08d0effec06f9afee044ec3aeb620d79",
     "semantic_hash": ""
   },
   "app/main.py": {
@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "app/models.py": {
-    "mtime": 1794997174.1727512,
-    "seen": 1794997250.6451976,
-    "ast_hash": "4e510dff798a8ce0ff68c50c12bb6208",
+    "mtime": 1795374148.7821896,
+    "seen": 1795374536.258985,
+    "ast_hash": "5b3b275b6c2144e2a7a34c32fab2e45c",
     "semantic_hash": ""
   },
   "app/routers/__init__.py": {
@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "app/routers/outreach_router.py": {
-    "mtime": 1794997625.1311255,
-    "seen": 1794998261.871946,
-    "ast_hash": "65c8139e4aafc971a9bc807bd7d6d96d",
+    "mtime": 1795374148.7876804,
+    "seen": 1795374536.2589955,
+    "ast_hash": "9e448fe15e0ca0d40341eb6adc2691db",
     "semantic_hash": ""
   },
   "app/services/__init__.py": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "app/static/app.js": {
-    "mtime": 1795012627.5875716,
-    "seen": 1795012765.0724096,
-    "ast_hash": "9eafcc1100afdbb14e25cd6fffcf6f5f",
+    "mtime": 1795374303.2834852,
+    "seen": 1795374536.259024,
+    "ast_hash": "f90dffe5acf1527420aca9be018a3c3d",
     "semantic_hash": ""
   },
   "scripts/git-auto-sync.ps1": {
@@ -366,15 +366,15 @@
     "semantic_hash": ""
   },
   "app/services/whatsapp_agent.py": {
-    "mtime": 1795012593.6970274,
-    "seen": 1795012765.0724041,
-    "ast_hash": "38a53ec83bcc1999d4e84ff2af3af51c",
+    "mtime": 1795374230.1453748,
+    "seen": 1795374536.25902,
+    "ast_hash": "f9a4ff08c1872c2fbc80b4fdd9e2245a",
     "semantic_hash": ""
   },
   "tests/test_whatsapp_agent.py": {
-    "mtime": 1795012688.073906,
-    "seen": 1795012765.0724373,
-    "ast_hash": "033da50aac61efb5772a395ef3b5df9d",
+    "mtime": 1795374434.3782895,
+    "seen": 1795374536.2590625,
+    "ast_hash": "82a911eafc7c74d817c24accc8363fa9",
     "semantic_hash": ""
   },
   "whatsapp_bridge/package.json": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "app/services/deal_ranker.py": {
-    "mtime": 1794997568.6969745,
-    "seen": 1794998261.871954,
-    "ast_hash": "4669354a33bf7d1b921399a112ac4f7f",
+    "mtime": 1795374284.2462533,
+    "seen": 1795374536.2590048,
+    "ast_hash": "3d8809e18ecb135982158fb64f132aba",
     "semantic_hash": ""
   },
   "scripts/rank_leads.py": {
@@ -408,15 +408,15 @@
     "semantic_hash": ""
   },
   "tests/test_deal_ranker.py": {
-    "mtime": 1794997724.7146647,
-    "seen": 1794998261.8719862,
-    "ast_hash": "fed66b8099c6cb905b7b38f59c898a35",
+    "mtime": 1795374434.3809235,
+    "seen": 1795374536.2590456,
+    "ast_hash": "ff2b8474ad5d227c78a4c56ce33a7196",
     "semantic_hash": ""
   },
   "app/static/analise.js": {
-    "mtime": 1794329606.2965205,
-    "seen": 1794329732.4654715,
-    "ast_hash": "1fd120461804055db720a31e9d16b23b",
+    "mtime": 1795374284.2522635,
+    "seen": 1795374536.259022,
+    "ast_hash": "4d151a8b247cab6f4840ef4572ed3ff9",
     "semantic_hash": ""
   },
   "whatsapp_bridge/lib/bridge_helpers.js": {

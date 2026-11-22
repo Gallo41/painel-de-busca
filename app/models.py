@@ -46,19 +46,27 @@ class OutreachEnqueueRequest(BaseModel):
     lead_ids: List[int]
     channels: List[str] = Field(default_factory=lambda: ["whatsapp"])
     scheduled_for: Optional[str] = None
-    mode: Optional[str] = Field(None, description="'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
+    mode: Optional[str] = Field(None, description="'apenas_disparo', 'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
 
 
 class QueuePrepareBatchRequest(BaseModel):
     day: int = Field(1, ge=1, le=60, description="Dia do plano de disparo (1 = próximos melhores)")
-    per_day: int = Field(20, ge=1, le=100, description="Tamanho do lote")
+    per_day: int = Field(10, ge=1, le=100, description="Tamanho do lote diário (padrão 10 por dia)")
     segment: Optional[str] = Field(None, description="Slug do nicho real (ex: odontologia)")
-    tiers: List[str] = Field(default_factory=lambda: ["A", "B", "C"])
+    tiers: List[str] = Field(default_factory=lambda: ["A", "B", "C", "D"])
     only_missing_to_target: bool = Field(
         False,
         description="Se True, apenas completa a fila até atingir `per_day` itens ready",
     )
-    mode: Optional[str] = Field(None, description="'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
+    only_no_website: bool = Field(
+        False,
+        description="Se True, filtra apenas os leads que não possuem site próprio cadastrado",
+    )
+    include_landline_fallback: bool = Field(
+        False,
+        description="Se True, inclui também números fixos comerciais após os celulares móveis",
+    )
+    mode: Optional[str] = Field(None, description="'apenas_disparo', 'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
 
 
 class OutreachClaimRequest(BaseModel):
@@ -86,7 +94,7 @@ class AgentSettingsUpdate(BaseModel):
     uazapi_token: Optional[str] = None
     debounce_seconds: Optional[float] = Field(None, ge=0.0, le=30.0)
     pause_minutes_on_human: Optional[int] = Field(None, ge=1, le=10080)
-    agent_mode: Optional[str] = Field(None, description="'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
+    agent_mode: Optional[str] = Field(None, description="'apenas_disparo', 'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
 
 
 class QueueConfirmSendRequest(BaseModel):

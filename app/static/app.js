@@ -114,6 +114,7 @@ function humanConsultStatus(status) {
 }
 
 function humanAgentMode(mode) {
+  if (mode === "apenas_disparo") return { label: "📨 Apenas 1ª Mensagem (Você negocia no WhatsApp)", cls: "ok" };
   if (mode === "pesquisa_dor") return { label: "🔬 Etapa 1: Pesquisa Sutil de Dores", cls: "ok" };
   if (mode === "validacao_mvp") return { label: "🧪 Etapa 3: Validação MVP & Preço", cls: "warn" };
   return { label: "💰 Venda Comercial (Sites / Sistemas)", cls: "" };
@@ -1241,17 +1242,17 @@ async function buildAgentFullDashboardHtml() {
   const st = settingsBundle.settings || {
     test_mode: true,
     auto_prepare_queue: true,
-    auto_prepare_batch_size: 20,
-    agent_mode: "venda_comercial",
+    auto_prepare_batch_size: 10,
+    agent_mode: "apenas_disparo",
     boss_phone: "5519999958516",
     test_client_phone: "5519999958516",
   };
-  const currentAgentMode = st.agent_mode || "venda_comercial";
+  const currentAgentMode = st.agent_mode || "apenas_disparo";
   const ai = settingsBundle.ai_status || {};
   const bridge = settingsBundle.bridge || {};
   const visibleItems = (items || []).filter((i) => i.status !== "skipped");
   const readyCount = visibleItems.filter((i) => i.status === "ready").length;
-  const batchTarget = Number(st.auto_prepare_batch_size || 20);
+  const batchTarget = Number(st.auto_prepare_batch_size || 10);
   const researchSummary = researchBundle.summary || {};
   const painCounts = researchBundle.pain_counts || [];
   const insights = researchBundle.insights || [];
@@ -1435,11 +1436,12 @@ async function buildAgentFullDashboardHtml() {
         </button>
       </div>
       <div class="agent-config-grid">
-        <label class="field"><span>Modo da IA de Conversa</span>
+        <label class="field"><span>Modo de Operação no WhatsApp</span>
           <select id="cfg-agent-mode" onchange="changeAgentMode(this.value)">
+            <option value="apenas_disparo" ${currentAgentMode === "apenas_disparo" ? "selected" : ""}>📨 Apenas 1ª Mensagem (IA Desligada — Você negocia)</option>
+            <option value="venda_comercial" ${currentAgentMode === "venda_comercial" ? "selected" : ""}>💰 Venda Comercial com IA Ativa (Sites / Sistemas)</option>
             <option value="pesquisa_dor" ${currentAgentMode === "pesquisa_dor" ? "selected" : ""}>🔬 Etapa 1: Pesquisa Sutil de Dores (Sem Venda)</option>
             <option value="validacao_mvp" ${currentAgentMode === "validacao_mvp" ? "selected" : ""}>🧪 Etapa 3: Validação Sutil de MVP &amp; Preço</option>
-            <option value="venda_comercial" ${currentAgentMode === "venda_comercial" ? "selected" : ""}>💰 Venda Comercial Direta (Sites / Sistemas)</option>
           </select>
         </label>
         <label class="field"><span>Seu WhatsApp Chefe (Preços/Avisos)</span>
@@ -1453,22 +1455,23 @@ async function buildAgentFullDashboardHtml() {
       ${qrBlock}
       <label class="check" style="margin-top:8px;">
         <input type="checkbox" ${st.auto_prepare_queue !== false ? "checked" : ""} onchange="toggleAutoPrepareQueue(this.checked)" />
-        Auto-preparar novos leads na fila de aprovação (lote de até ${batchTarget}, sem enviar sozinho)
+        Auto-preparar novos leads na fila de aprovação (lote diário de ${batchTarget}, sem enviar sozinho)
       </label>
     </div>
 
     <div class="agent-section-bar">
-      <div class="d-label" style="margin:0">1. Fila de Aprovação (${visibleItems.length} na fila · ${readyCount} aguardando sua aprovação)</div>
+      <div class="d-label" style="margin:0">1. Fila Diária de Disparo (${visibleItems.length} na fila · ${readyCount} prontos para enviar a 1ª mensagem)</div>
       <div class="agent-section-actions">
-        <button class="btn btn-sm" type="button" onclick="prepareAccountingResearchBatch(${batchTarget})" title="Prepara lote de contabilidades na fila com abordagem sutil de pesquisa (sem enviar)">📋 Preparar Lote Contabilidades (Pesquisa)</button>
+        <button class="btn btn-sm" type="button" onclick="prepareNoWebsiteBatch(10)" title="Prepara os próximos 10 leads sem site na fila (apenas 1ª mensagem, sem IA responder depois)">🌐 Puxar +10 Sem Site (10/dia)</button>
+        <button class="btn btn-sm" type="button" onclick="prepareAccountingResearchBatch(${batchTarget})" title="Prepara lote de contabilidades na fila com abordagem sutil de pesquisa (sem enviar)">📋 Lote Contabilidades (Pesquisa)</button>
         ${
           readyCount < batchTarget
-            ? `<button class="btn btn-sm" type="button" onclick="replenishQueueBatch(${batchTarget})">🔄 Puxar lote (até ${batchTarget})</button>`
+            ? `<button class="btn btn-sm" type="button" onclick="replenishQueueBatch(${batchTarget})">🔄 Completar Lote (${batchTarget})</button>`
             : ""
         }
         ${
           readyCount > 0
-            ? `<button class="btn btn-sm btn-primary" type="button" onclick="confirmAndSendAllReady(${readyCount})">🚀 Confirmar e Disparar Todos (${readyCount})</button>`
+            ? `<button class="btn btn-sm btn-primary" type="button" onclick="confirmAndSendAllReady(${readyCount})">🚀 Disparar 1ª Mensagem para Todos (${readyCount})</button>`
             : ""
         }
       </div>
@@ -1489,6 +1492,23 @@ async function changeAgentMode(mode) {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ agent_mode: mode }),
+  });
+  await refreshAgentViews();
+}
+
+async function prepareNoWebsiteBatch(batchSize) {
+  await fetch("/api/outreach/prepare-batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      day: 1,
+      per_day: batchSize || 10,
+      tiers: ["A", "B", "C", "D"],
+      only_missing_to_target: true,
+      only_no_website: true,
+      include_landline_fallback: true,
+      mode: "apenas_disparo",
+    }),
   });
   await refreshAgentViews();
 }
@@ -1562,7 +1582,13 @@ async function replenishQueueBatch(batchSize) {
   await fetch("/api/outreach/prepare-batch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ day: 1, per_day: batchSize || 20, only_missing_to_target: true }),
+    body: JSON.stringify({
+      day: 1,
+      per_day: batchSize || 10,
+      only_missing_to_target: true,
+      only_no_website: true,
+      include_landline_fallback: true,
+    }),
   });
   await refreshAgentViews();
 }
@@ -1940,6 +1966,8 @@ function populateEmbeddedToolsFromLead(lead) {
 
 window.confirmAndSendQueueItem = confirmAndSendQueueItem;
 window.confirmAndSendAllReady = confirmAndSendAllReady;
+window.prepareNoWebsiteBatch = prepareNoWebsiteBatch;
+window.prepareAccountingResearchBatch = prepareAccountingResearchBatch;
 window.toggleAgentTestMode = toggleAgentTestMode;
 window.saveAgentPhonesConfig = saveAgentPhonesConfig;
 window.toggleConversationPause = toggleConversationPause;
