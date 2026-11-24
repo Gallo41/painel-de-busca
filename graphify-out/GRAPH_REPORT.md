@@ -1,17 +1,17 @@
-# Graph Report - Painel de Busca  (2026-11-22)
+# Graph Report - Painel de Busca  (2026-11-23)
 
 ## Corpus Check
-- 69 files · ~80,597 words
+- 69 files · ~81,251 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: .bat 5, (none) 1, .ico 1)
 
 ## Summary
-- 980 nodes · 2441 edges · 55 communities (44 shown, 11 thin omitted)
+- 981 nodes · 2447 edges · 55 communities (44 shown, 11 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 67 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `29a61356`
+- Built from commit: `c3807daf`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -70,11 +70,11 @@
 1. `get_connection()` - 45 edges
 2. `get_agent_settings()` - 30 edges
 3. `suggest_price()` - 25 edges
-4. `generate_agent_reply()` - 24 edges
-5. `get_lead()` - 23 edges
-6. `process_and_save_lead()` - 23 edges
-7. `list_outreach_queue()` - 21 edges
-8. `prepare_queue_batch()` - 21 edges
+4. `process_and_save_lead()` - 24 edges
+5. `generate_agent_reply()` - 24 edges
+6. `get_lead()` - 23 edges
+7. `list_outreach_queue()` - 22 edges
+8. `prepare_queue_batch()` - 22 edges
 9. `process_incoming_webhook()` - 21 edges
 10. `generate_prototype_for_lead()` - 20 edges
 
@@ -125,7 +125,7 @@ Nodes (25): score_and_classify_lead(), client(), client(), test_score_lead_for_c
 
 ### Community 7 - "test_deal_ranker.py"
 Cohesion: 0.08
-Nodes (54): list_leads(), api_leads_ranking(), _band_reais(), build_analytics(), build_outreach_plan(), _catalog(), _cell(), compact_item() (+46 more)
+Nodes (51): _band_reais(), build_analytics(), build_outreach_plan(), _catalog(), _cell(), compact_item(), contact_channel(), detect_segment() (+43 more)
 
 ### Community 8 - "Regra Mandatória: Commit e Sincronização Automática com GitHub"
 Cohesion: 0.50
@@ -213,7 +213,7 @@ Nodes (4): Aplicação observada, Camada de agentes, Contexto, Git e Graphify, M
 
 ### Community 38 - "database.py"
 Cohesion: 0.08
-Nodes (58): claim_next_outreach(), create_price_consultation(), create_search_job(), deduplicate_existing_leads_db(), delete_agent_messages_after(), _deserialize_conversation(), _deserialize_job(), _deserialize_lead() (+50 more)
+Nodes (61): claim_next_outreach(), create_price_consultation(), create_search_job(), deduplicate_existing_leads_db(), delete_agent_messages_after(), _deserialize_conversation(), _deserialize_job(), _deserialize_lead() (+53 more)
 
 ### Community 39 - "agent_router.py"
 Cohesion: 0.07
@@ -280,7 +280,7 @@ Nodes (13): bindShortcuts(), closeDetailOverlay(), closeLeadModal(), closeManual
 
 ### Community 52 - "leads_router.py"
 Cohesion: 0.06
-Nodes (49): api_casadosdados_links(), api_check_registro_br(), api_create_and_run_job(), api_create_manual_lead(), api_get_executive_summary(), api_get_lead(), api_health(), api_import_csv() (+41 more)
+Nodes (50): api_casadosdados_links(), api_check_registro_br(), api_create_and_run_job(), api_create_manual_lead(), api_get_executive_summary(), api_get_lead(), api_health(), api_import_csv() (+42 more)
 
 ### Community 55 - "startWhatsApp"
 Cohesion: 0.22
@@ -298,7 +298,7 @@ Nodes (7): applyQuickTab(), clearAllFilters(), kpiClick(), onFilterChange(), onI
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `create_app()` connect `database.py` to `test_whatsapp_agent.py`, `test_deal_ranker.py`?**
+- **Why does `create_app()` connect `database.py` to `test_deal_ranker.py`, `test_whatsapp_agent.py`, `agent_router.py`?**
   _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **What connects `README Painel de Busca`, `Sprint Atual` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._

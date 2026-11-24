@@ -83,4 +83,18 @@ def test_infer_niche_slug_from_row_handles_accents_and_avoids_leaks():
         )
         == "psicologia-fisioterapia"
     )
+    assert (
+        infer_niche_slug_from_row(
+            {"title": "Estética Automotiva Prime", "category": "Estética automotiva"},
+            default_slug="geral",
+        )
+        == "oficinas-estetica-automotiva"
+    )
+    assert (
+        infer_niche_slug_from_row(
+            {"title": "ClimaFrio Ar Condicionado", "category": "Instalação de ar-condicionado"},
+            default_slug="geral",
+        )
+        == "climatizacao-dedetizacao-reparos"
+    )
 

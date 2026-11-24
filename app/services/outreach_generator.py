@@ -220,47 +220,58 @@ def generate_outreach_scripts(
     if pain == "SITE_FORA_DO_AR":
         wpp_msg = (
             f"Oi, tudo bem? Falo com alguém da {title}?\n\n"
-            f"Fui abrir o site de vocês aqui pelo Google em {city} e ele tá fora do ar dando erro, aí quem pesquisa acaba indo pro lado.\n\n"
-            f"Se quiserem ajuda pra subir uma página rápida pro WhatsApp pra não perder esses contatos, me avisa por aqui."
+            f"Fui olhar vocês no Google aqui em {city} e vi que o site tá fora do ar. "
+            f"A gente é aqui da região e ajuda empresas com sites, ranqueamento no Google, tráfego pago, "
+            f"artes pra redes sociais e também sistemas sob medida pra rotina interna.\n\n"
+            f"Se quiserem ajuda pra colocar isso no ar ou melhorar a captação de clientes, me avisa por aqui."
         )
         email_subject = f"Aviso rápido: Site da {title} no Google Maps está fora do ar"
         ig_dm = (
-            f"Oi pessoal da {title}, tudo bem? Fui abrir o site de vocês pelo Google em {city} e vi que tá fora do ar. "
-            f"Avisei pra não perderem cliente por isso — se quiserem ajuda pra subir uma página rápida pro Whats, só chamar."
+            f"Oi pessoal da {title}, tudo bem? Vi no Google em {city} que o site de vocês tá fora do ar. "
+            f"A gente aqui da região trabalha com sites, ranqueamento no Google, tráfego pago, artes e sistemas sob medida — "
+            f"se quiserem ajuda pra resolver ou puxar mais clientes, só chamar."
         )
     elif pain in ("SEM_SITE", "DOMINIO_LIVRE"):
         wpp_msg = (
             f"Oi, tudo bem? É da {title}?\n\n"
-            f"Vi vocês aqui no Google em {city} e reparei que hoje quem pesquisa pelo serviço não acha um botão rápido pra chamar direto no WhatsApp. "
-            f"Nós ajudamos empresas a atrair clientes que procuram seus serviços no Google diretamente para o WhatsApp.\n\n"
-            f"Vocês têm interesse em aumentar esses contatos ou a agenda já tá cheia?"
+            f"Vi vocês aqui no Google em {city} e passei pra trocar uma ideia rápida. "
+            f"A gente é da região e ajuda empresas a crescer no digital — desde criar site/página, ranqueamento no Google, "
+            f"tráfego pago e artes pra redes sociais até sistemas sob medida pra facilitar a rotina do dia a dia.\n\n"
+            f"Hoje tem alguma dessas frentes que faria sentido melhorar aí na {title}?"
         )
-        email_subject = f"Mais clientes do Google no WhatsApp para {title} ({city})"
+        email_subject = f"Mais clientes e sistemas sob medida para {title} ({city})"
         ig_dm = (
             f"Oi pessoal da {title}, tudo bem? Vi vocês no Google em {city}. "
-            f"Vocês têm interesse em puxar mais clientes particulares do Google direto pro WhatsApp ou a agenda já tá cheia?"
+            f"A gente aqui da região ajuda empresas com site, ranqueamento no Google, tráfego pago, artes e sistemas sob medida — "
+            f"tem alguma dessas frentes que vocês querem melhorar hoje?"
         )
     elif pain == "OPORTUNIDADE_SISTEMA" or service == "SISTEMA_COMPLEXO":
         wpp_msg = (
             f"Oi, tudo bem? É da {title}?\n\n"
-            f"Vi o movimento de vocês aqui no Google em {city}. Pelo volume de atendimentos, eu monto sistemas e automações no WhatsApp pra agilizar agenda e orçamento sem a equipe perder tempo respondendo tudo na mão.\n\n"
-            f"Com quem eu consigo trocar uma ideia rápida de 5 min sobre isso?"
+            f"Vi vocês aqui no Google em {city} e passei pra trocar uma ideia rápida. "
+            f"A gente é da região e ajuda empresas tanto criando sistemas sob medida pra agilizar a rotina interna "
+            f"quanto na parte de atrair mais clientes (ranqueamento no Google, tráfego pago, site e artes pra redes sociais).\n\n"
+            f"Hoje vocês estão precisando de uma força em alguma dessas frentes?"
         )
-        email_subject = f"Mais agilidade e agendamento automático para {title}"
+        email_subject = f"Sistemas sob medida e marketing digital para {title}"
         ig_dm = (
-            f"Oi pessoal da {title}, tudo bem? Vi o movimento de vocês em {city}. Monto sistemas e automações no WhatsApp pra agilizar atendimento e agendamento — "
-            f"com quem consigo trocar uma ideia rápida?"
+            f"Oi pessoal da {title}, tudo bem? Vi vocês no Google em {city}. "
+            f"A gente cria sistemas sob medida pra agilizar a rotina interna e também cuida de site, ranqueamento no Google, "
+            f"tráfego pago e artes — faz sentido trocarmos uma ideia rápida?"
         )
     else:
         wpp_msg = (
             f"Oi, tudo bem? É da {title}?\n\n"
-            f"Dei uma olhada no site de vocês ({dom}) pelo celular aqui em {city} e vi uns pontos simples que fazem gente desistir antes de chamar no WhatsApp. "
-            f"Separei umas dicas rápidas de como melhorar isso. Posso te mandar por aqui?"
+            f"Vi vocês aqui no Google em {city} e passei pra trocar uma ideia rápida. "
+            f"A gente é da região e ajuda empresas tanto a atrair mais clientes (ranqueamento no Google, tráfego pago, "
+            f"site e artes pra redes sociais) quanto com sistemas sob medida pra necessidades específicas do dia a dia.\n\n"
+            f"Hoje tem alguma dessas partes que faria sentido melhorar por aí?"
         )
-        email_subject = f"Ideia prática para aumentar contatos no site {dom} ({title})"
+        email_subject = f"Mais clientes no Google e sistemas sob medida para {title}"
         ig_dm = (
-            f"Oi pessoal da {title}! Dei uma olhada no site {dom} pelo celular e vi uns ajustes simples pra aumentar os contatos no WhatsApp. "
-            f"Posso mandar por aqui?"
+            f"Oi pessoal da {title}! Vi vocês aqui em {city}. "
+            f"A gente ajuda empresas com site, ranqueamento no Google, tráfego pago, artes pra redes e sistemas sob medida pra rotina. "
+            f"Alguma dessas frentes faz sentido aí hoje?"
         )
 
     email_body = (

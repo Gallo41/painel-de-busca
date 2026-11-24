@@ -31,11 +31,10 @@ def test_generate_outreach_scripts_for_missing_site_and_free_domain():
     scripts = generate_outreach_scripts(lead, xray, score)
     assert "Odonto Prime Campinas" in scripts["whatsapp"]
     assert "link" not in scripts["whatsapp"].lower()
-    assert "clientes" in scripts["whatsapp"].lower()
-    assert (
-        "Nós ajudamos empresas a atrair clientes que procuram seus serviços no Google diretamente para o WhatsApp."
-        in scripts["whatsapp"]
-    )
+    assert "ranqueamento no google" in scripts["whatsapp"].lower()
+    assert "tráfego pago" in scripts["whatsapp"].lower()
+    assert "artes pra redes sociais" in scripts["whatsapp"].lower()
+    assert "sistemas sob medida" in scripts["whatsapp"].lower()
     assert scripts["whatsapp_url"].startswith("https://wa.me/5519998765432?text=")
     assert "Odonto Prime Campinas" in scripts["instagram_dm"]
     assert "whatsapp" in scripts["automation_payload"]["channels_available"]
@@ -88,6 +87,7 @@ def test_generate_outreach_scripts_humanized_tone_all_scenarios():
     sc_down = generate_outreach_scripts(base_lead, xray_down, score_down)
     assert "Oi, tudo bem? Falo com alguém da Oficina do João?" in sc_down["whatsapp"]
     assert "fora do ar" in sc_down["whatsapp"]
+    assert "tráfego pago" in sc_down["whatsapp"].lower()
     assert "Olá, equipe da" not in sc_down["whatsapp"]  # Garante ausência de tom robótico
 
     # 2. Sem site com domínio livre
@@ -96,16 +96,17 @@ def test_generate_outreach_scripts_humanized_tone_all_scenarios():
     sc_nosite = generate_outreach_scripts(base_lead, xray_nosite, score_nosite)
     assert "Oi, tudo bem? É da Oficina do João?" in sc_nosite["whatsapp"]
     assert "link" not in sc_nosite["whatsapp"].lower()
-    assert "clientes" in sc_nosite["whatsapp"].lower()
-    assert "agenda" in sc_nosite["whatsapp"].lower()
+    assert "ranqueamento no google" in sc_nosite["whatsapp"].lower()
+    assert "sistemas sob medida" in sc_nosite["whatsapp"].lower()
     assert "Olá, equipe da" not in sc_nosite["whatsapp"]
 
-    # 3. Melhoria de site mobile
+    # 3. Melhoria de site mobile / portfólio completo
     xray_slow = {"has_website": True, "site_in_air": True, "suggested_domain": "oficinadojoao.com.br"}
     score_slow = {"primary_pain": "SITE_LENTO", "recommended_service": "OTIMIZACAO_SITE", "pain_summary": "lento no 4G"}
     sc_slow = generate_outreach_scripts(base_lead, xray_slow, score_slow)
     assert "Oi, tudo bem? É da Oficina do João?" in sc_slow["whatsapp"]
-    assert "Posso te mandar por aqui?" in sc_slow["whatsapp"]
+    assert "ranqueamento no google" in sc_slow["whatsapp"].lower()
+    assert "artes pra redes sociais" in sc_slow["whatsapp"].lower()
     assert "Olá, equipe da" not in sc_slow["whatsapp"]
 
 

@@ -1,43 +1,33 @@
-# Sprint Atual: Fila 10/Dia para os 146 Leads Sem Site (Apenas 1ª Mensagem — Sem IA no WhatsApp)
+# Sprint Atual: Pivô para Serviços Locais & Automotivo + Portfólio Completo (7 Auto/Clima + 3 Contab/dia)
 
 - **Projeto**: Painel de Busca (`c:\Projetos Quecine\Painel de Busca`)
-- **Data de Início**: 22/11/2026 às 15:56
+- **Data de Início**: 23/11/2026 às 23:27
 - **Status**: Concluído (100%)
 - **Repositório GitHub**: `https://github.com/Gallo41/painel-de-busca.git`
 
 ---
 
 ## 🎯 Objetivo da Sprint
-Organizar a campanha comercial focada exclusivamente nos **146 leads sem site** em lotes de **10 por dia**, desativando as respostas automáticas da IA no WhatsApp para que o sistema dispare **apenas a 1ª mensagem de abertura** e o usuário conduza toda a conversa e negociação:
-1. **Modo `apenas_disparo` (Apenas 1ª Mensagem — IA Desligada)**:
-   - Dispara somente a 1ª mensagem comercial focada em empresas sem site no Google.
-   - Já cria a conversa como `paused_by_human` (`pause_reason='apenas_1a_mensagem_humano_negocia'`).
-   - Quando o cliente responde no WhatsApp, o webhook apenas registra a mensagem e marca o lead como `respondeu`, sem acionar o LLM nem enviar respostas automáticas.
-2. **Filtro `only_no_website` e Lote Diário de 10 por Dia**:
-   - Prioriza os **62 leads sem site com celular WhatsApp direto** (Dias 1 a 7, 10/dia) seguidos pelos **72 leads sem site com telefone comercial** (Dias 7 a 14, 10/dia).
-   - Limpa os itens antigos da fila e já deixa o **Dia 1 (10 melhores leads sem site)** carregado como `ready` na fila.
-   - Exporta o cronograma completo em `exports/fila_146_sem_site_10_por_dia.md` e `.csv`.
+Pivotar a campanha comercial diária (10/dia em modo `apenas_disparo` — apenas 1ª mensagem, IA desligada para respostas) após feedbacks negativos no nicho odontológico/médico:
+1. **Bloqueio de Saúde & Novos Nichos (`automotivo` e `climatizacao_reparos`)**:
+   - Corrigir precedência em `infer_niche_slug_from_row` (`app/services/maps_scraper.py`) para que "Estética Automotiva" não caia em clínica médica/estética.
+   - Adicionar segmentos `automotivo` e `climatizacao_reparos` em `app/services/deal_ranker.py` + parâmetros `segments` e `exclude_segments` em `prepare_queue_batch` / `QueuePrepareBatchRequest`.
+   - Bloquear `odontologia`, `saude`, `psicologia`, `fisio_pilates` e `estetica` na fila automática diária.
+2. **Abertura para Empresas COM e SEM Site + Nova Mensagem Consultiva Multi-Serviço**:
+   - Atualizar `app/services/outreach_generator.py` para cobrir de forma leve e consultiva: criação de sites/LPs, ranqueamento no Google, tráfego pago, artes para redes sociais e sistemas sob medida para necessidades específicas da rotina.
+   - Preservar intactos `whatsapp_pesquisa` e `whatsapp_mvp` para as 3 contabilidades diárias.
+3. **Varredura Real Google Maps & Nova Fila Diária**:
+   - Coletar oficinas mecânicas, estética automotiva, climatização e reparos em **Piracicaba** (99 leads) e **Limeira** (84 leads) via Docker `gmaps-scraper`, totalizando **108** empresas com celular WhatsApp direto (65 com site, 43 sem site).
+   - Preservar os 11 envios anteriores (`sent`), enfileirar o próximo lote de 10 (`ready`: 7 Auto/Clima + 3 Contabilidade pesquisa) e exportar cronograma em `exports/fila_automotivo_clima_10_por_dia.md` e `.csv`.
 
 ---
 
 ## 📋 Checklist de Progresso Obrigatório (Regra dos 10%)
 
-- [x] **10%** - Abertura da Sprint no `Sprint atual.md`, Operador e `task.md`
-- [x] **20%** - Adicionar modo `apenas_disparo` em `app/database.py` e `app/models.py` (`auto_prepare_batch_size=10`)
-- [x] **30%** - Ajustar `app/services/whatsapp_agent.py` para enviar somente a 1ª mensagem no modo `apenas_disparo` e nunca responder automaticamente no webhook
-- [x] **40%** - Evoluir `app/services/deal_ranker.py` e `app/routers/outreach_router.py` com filtro `only_no_website` e lotes de 10/dia
-- [x] **50%** - Atualizar UI (`app/static/app.js` e `app/static/analise.js`) com modo `apenas_disparo`, lote de 10/dia e botão rápido `🌐 Puxar +10 Sem Site (10/dia)`
-- [x] **60%** - Reorganizar `data/painel_busca.db`: limpar itens antigos, ativar `agent_mode='apenas_disparo'`, `auto_prepare_batch_size=10` e enfileirar o Dia 1 (10 leads sem site)
-- [x] **70%** - Gerar cronograma completo dos 146 leads sem site divididos em 10 por dia (`exports/fila_146_sem_site_10_por_dia.md` e `.csv`)
-- [x] **80%** - Adicionar testes automatizados para `apenas_disparo` e `only_no_website` em `tests/test_whatsapp_agent.py` e `tests/test_deal_ranker.py`
-- [x] **90%** - Executar suíte completa de testes (`87 passed` no `pytest` e `7 passed` no `node --test`)
-- [x] **100%** - Atualizar Graphify (`graphify update .`), sincronizar `Sprint atual.md` no Operador e concluir entrega
-
----
-
-## 📝 Diário de Bordo & Checkpoints Salvos (10% em 10%)
-| % Concluído | Data / Hora | Descrição do Progresso / Entrega Parcial | Arquivos Modificados |
-| :---: | :---: | :--- | :--- |
-| **10%–50%** | 22/11/2026 16:04 | Implementado modo `apenas_disparo` (envia só 1ª mensagem comercial e desliga auto-reply de IA), filtro `only_no_website` com lotes de 10/dia e botão no painel. | `app/database.py`, `app/models.py`, `app/services/whatsapp_agent.py`, `app/services/deal_ranker.py`, `app/routers/outreach_router.py`, `app/static/app.js`, `app/static/analise.js` |
-| **60%–70%** | 22/11/2026 16:06 | Banco configurado com `agent_mode='apenas_disparo'`, `auto_prepare_batch_size=10`, Dia 1 (10 leads sem site) enfileirado em `ready` e cronograma de 14 dias gerado em `exports/fila_146_sem_site_10_por_dia.md` e `.csv`. | `data/painel_busca.db`, `exports/fila_146_sem_site_10_por_dia.md`, `exports/fila_146_sem_site_10_por_dia.csv` |
-| **80%–100%** | 22/11/2026 16:08 | Testes automatizados (`87 passed` no `pytest`, `7 passed` no `node --test`) e atualização AST Graphify (979 nós, 2440 arestas). | `tests/test_whatsapp_agent.py`, `tests/test_deal_ranker.py`, `graphify-out/` |
+- [x] **10%** - Classificação de nicho e segmentos `automotivo` e `climatizacao_reparos` (`maps_scraper.py`, `deal_ranker.py`)
+- [x] **20%** - Nova mensagem consultiva multi-serviço em `outreach_generator.py` (mantendo `whatsapp_pesquisa` intacto)
+- [x] **30%** - Suporte a `segments` / `exclude_segments` em `models.py`, `outreach_router.py`, `app.js` e `analise.js`
+- [x] **50%** - Varredura real no Google Maps (Docker `gmaps-scraper`) em Piracicaba (Job #12) e Limeira (Job #13): 108 leads prontos com WhatsApp direto
+- [x] **70%** - Novo lote de 10 (`ready`: 7 Auto/Clima + 3 Contab) montado preservando os 11 `sent` + cronograma exportado em `exports/fila_automotivo_clima_10_por_dia.md` e `.csv`
+- [x] **90%** - Testes atualizados (`88 passed` no `pytest`, `7 passed` no `node --test`)
+- [x] **100%** - Graphify atualizado (981 nós, 2447 arestas), Sprint sincronizada e commit revisado

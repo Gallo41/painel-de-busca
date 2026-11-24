@@ -1462,7 +1462,7 @@ async function buildAgentFullDashboardHtml() {
     <div class="agent-section-bar">
       <div class="d-label" style="margin:0">1. Fila Diária de Disparo (${visibleItems.length} na fila · ${readyCount} prontos para enviar a 1ª mensagem)</div>
       <div class="agent-section-actions">
-        <button class="btn btn-sm" type="button" onclick="prepareNoWebsiteBatch(10)" title="Prepara o lote diário de 10 leads (7 Sem Site p/ venda + 3 Contabilidades p/ pesquisa sutil)">🌐 Puxar Lote do Dia (7 Sem Site + 3 Contab)</button>
+        <button class="btn btn-sm" type="button" onclick="prepareNoWebsiteBatch(10)" title="Prepara o lote diário de 10 leads (7 Auto/Clima COM e SEM site + 3 Contabilidades p/ pesquisa sutil, bloqueando Saúde)">🔧 Puxar Lote do Dia (7 Auto/Clima + 3 Contab)</button>
         <button class="btn btn-sm" type="button" onclick="prepareAccountingResearchBatch(${batchTarget})" title="Prepara lote só de contabilidades na fila com abordagem sutil de pesquisa">📋 Só Contabilidades (Pesquisa)</button>
         ${
           readyCount < batchTarget
@@ -1505,8 +1505,10 @@ async function prepareNoWebsiteBatch(batchSize) {
       per_day: batchSize || 10,
       tiers: ["A", "B", "C", "D"],
       only_missing_to_target: true,
-      only_no_website: true,
-      include_landline_fallback: true,
+      only_no_website: false,
+      include_landline_fallback: false,
+      segments: ["automotivo", "climatizacao_reparos"],
+      exclude_segments: ["odontologia", "saude", "psicologia", "fisio_pilates", "estetica"],
       accounting_research_quota: 3,
       mode: "apenas_disparo",
     }),
@@ -1587,9 +1589,12 @@ async function replenishQueueBatch(batchSize) {
       day: 1,
       per_day: batchSize || 10,
       only_missing_to_target: true,
-      only_no_website: true,
-      include_landline_fallback: true,
+      only_no_website: false,
+      include_landline_fallback: false,
+      segments: ["automotivo", "climatizacao_reparos"],
+      exclude_segments: ["odontologia", "saude", "psicologia", "fisio_pilates", "estetica"],
       accounting_research_quota: 3,
+      mode: "apenas_disparo",
     }),
   });
   await refreshAgentViews();

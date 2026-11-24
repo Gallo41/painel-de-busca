@@ -265,6 +265,42 @@ def infer_niche_slug_from_row(row: Dict[str, Any], default_slug: str = "geral") 
             ]
         )
     )
+    if any(
+        k in text
+        for k in (
+            "estetica automot",
+            "oficina",
+            "mecanic",
+            "automot",
+            "auto center",
+            "autocenter",
+            "auto eletric",
+            "funilar",
+            "martelinho",
+            "polimento",
+            "lava jato",
+            "lavajato",
+            "troca de oleo",
+            "alinhamento",
+            "car detail",
+            "centro automot",
+        )
+    ):
+        return "oficinas-estetica-automotiva"
+    if any(
+        k in text
+        for k in (
+            "ar condicionado",
+            "ar-condicionado",
+            "climatiz",
+            "refrigerac",
+            "dedetiz",
+            "desentup",
+            "assistencia tecnica",
+            "reparo",
+        )
+    ):
+        return "climatizacao-dedetizacao-reparos"
     if any(k in text for k in ("dent", "odonto", "ortodont", "implant")):
         return "clinicas-odontologicas"
     if any(k in text for k in ("advog", "advocacia", "juridic")):
@@ -281,10 +317,6 @@ def infer_niche_slug_from_row(row: Dict[str, Any], default_slug: str = "geral") 
         return "contabilidade-consultoria"
     if any(k in text for k in ("arquitet", "engenhar", "solar")):
         return "arquitetura-engenharia-solar"
-    if any(k in text for k in ("oficina", "mecanic", "automot", "funilar")):
-        return "oficinas-estetica-automotiva"
-    if any(k in text for k in ("ar condicionado", "dedetiz", "climatiz", "reparo")):
-        return "climatizacao-dedetizacao-reparos"
     if any(k in text for k in ("academia", "pilates", "studio", "crossfit")):
         return "academias-studios-pilates"
     if any(k in text for k in ("restaurante", "buffet", "evento")):

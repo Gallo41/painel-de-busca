@@ -25,6 +25,8 @@ _SEGMENTS = [
     ("imobiliarias", "Imobiliárias e Corretores", r"imobili|corretor|corretora|\bimoveis\b", 1.05, 5),
     ("contabilidade", "Contabilidade e Consultoria", r"contab|contador|auditor|assessoria fiscal|bpo financeiro", 1.05, 8),
     ("advocacia", "Advocacia e Jurídico", r"advoca|advog|juridic|\bdireito\b", 1.08, 6),
+    ("automotivo", "Oficinas e Estética Automotiva", r"estetic\w*\s+automot|oficina|mecanic|auto\s*center|autocenter|auto\s*eletric|automot|funilar|martelinho|polimento|lava\s*jato|lavajato|troca\s+de\s+oleo|alinhamento|car\s*detail", 1.00, 8),
+    ("climatizacao_reparos", "Climatização, Dedetização e Reparos", r"ar[\s-]*condicionado|climatiz|refrigerac|dedetiz|desentup|assistencia\s+tecnica|manutencao\s+de\s+ar", 0.95, 8),
     ("odontologia", "Odontologia", r"dent|odonto|ortodon|implante|sorriso", 1.10, 8),
     ("psicologia", "Psicologia e Terapias", r"psic|psi(?=\W|$)|terapeut|psicanal", 0.85, 7),
     ("estetica", "Estética e Dermatologia", r"estetic|harmoniza|dermato|cosmet|beleza|depila|botox", 1.10, 8),
@@ -38,8 +40,11 @@ _SEGMENT_META = {s[0]: {"label": s[1], "ticket": s[3], "fit": s[4]} for s in _SE
 _SEGMENT_META[_OTHER_SEGMENT[0]] = {"label": _OTHER_SEGMENT[1], "ticket": _OTHER_SEGMENT[2], "fit": _OTHER_SEGMENT[3]}
 _SEGMENT_REGEX = [(s[0], re.compile(s[2])) for s in _SEGMENTS]
 
+HEALTH_EXCLUDED_SEGMENTS = ("odontologia", "saude", "psicologia", "fisio_pilates", "estetica")
+LOCAL_SERVICES_SEGMENTS = ("automotivo", "climatizacao_reparos")
+
 _HIGH_TICKET_SEGMENTS = {"odontologia", "advocacia", "construtoras", "estetica", "contabilidade"}
-_COMPLEX_NEED_SEGMENTS = {"odontologia", "veterinaria", "advocacia", "construtoras", "imobiliarias", "saude", "contabilidade"}
+_COMPLEX_NEED_SEGMENTS = {"odontologia", "veterinaria", "advocacia", "construtoras", "imobiliarias", "saude", "contabilidade", "automotivo", "climatizacao_reparos"}
 
 _INSTITUTION_REGEX = re.compile(
     r"\.gov\.br|\.edu\.br|prefeitura|universidade|faculdade|\bunimep\b|posto de saude|\bupa\b|santa casa|\bubs\b",
@@ -567,6 +572,8 @@ def prepare_queue_batch(
     day: int = 1,
     per_day: int = 10,
     segment: Optional[str] = None,
+    segments: Optional[Iterable[str]] = None,
+    exclude_segments: Optional[Iterable[str]] = None,
     tiers: Optional[Iterable[str]] = None,
     only_missing_to_target: bool = False,
     only_no_website: bool = False,
@@ -579,7 +586,7 @@ def prepare_queue_batch(
     Prepara um lote de leads elegíveis (`outreach_ready`) na fila `outreach_queue` com
     `status='ready'`. Não dispara mensagens: aguarda confirmação na aba Agente & Fila.
     Quando `accounting_research_quota > 0` (ex: 3 em lote de 10), combina em cada dia:
-      - (per_day - quota) leads sem site para divulgação de site
+      - (per_day - quota) leads dos nichos liberados para divulgação multi-serviço
       - (quota) escritórios de contabilidade com o script sutil de pesquisa de dor contábil
     """
     from app.database import (
@@ -602,6 +609,9 @@ def prepare_queue_batch(
     ready_now = len(ready_items)
     per_day = max(1, min(100, int(per_day or 10)))
     acc_quota = max(0, min(per_day, int(accounting_research_quota or 0)))
+
+    allowed_segments = {str(s).strip().lower() for s in (segments or []) if str(s).strip()}
+    blocked_segments = {str(s).strip().lower() for s in (exclude_segments or []) if str(s).strip()}
 
     if only_missing_to_target:
         needed = max(0, per_day - ready_now)
@@ -656,17 +666,23 @@ def prepare_queue_batch(
         non_acc_raw = [
             r for r in ranked
             if r["segment"]["slug"] != "contabilidade"
+            and r["segment"]["slug"] not in blocked_segments
+            and (not allowed_segments or r["segment"]["slug"] in allowed_segments)
             and (not only_no_website or _is_no_website_lead(r["lead"]))
         ]
         # Contabilidades: prioriza primeiro as sem site com celular direto, depois as demais com celular direto, depois fixo
         acc_no_site = [r for r in ranked if r["segment"]["slug"] == "contabilidade" and _is_no_website_lead(r["lead"])]
         acc_with_site = [r for r in ranked if r["segment"]["slug"] == "contabilidade" and not _is_no_website_lead(r["lead"])]
 
-        site_candidates = _eligible_ordered(non_acc_raw, allow_landline=(include_landline_fallback or only_no_website))
+        site_candidates = _eligible_ordered(non_acc_raw, allow_landline=include_landline_fallback)
         acc_candidates = (
             _eligible_ordered(acc_no_site, allow_landline=False)
             + _eligible_ordered(acc_with_site, allow_landline=False)
-            + [r for r in _eligible_ordered(acc_no_site, allow_landline=True) if r["close_chance"]["channel"] == "telefone"]
+            + (
+                [r for r in _eligible_ordered(acc_no_site, allow_landline=True) if r["close_chance"]["channel"] == "telefone"]
+                if include_landline_fallback
+                else []
+            )
         )
         for a in acc_candidates:
             a["_use_research_script"] = True
@@ -704,6 +720,8 @@ def prepare_queue_batch(
         pool = [
             r for r in ranked
             if (not segment or r["segment"]["slug"] == segment)
+            and r["segment"]["slug"] not in blocked_segments
+            and (not allowed_segments or r["segment"]["slug"] in allowed_segments)
             and (not only_no_website or _is_no_website_lead(r["lead"]))
         ]
         if include_landline_fallback or only_no_website:
@@ -780,15 +798,19 @@ def prepare_queue_batch(
             if not body:
                 body = (
                     f"Oi, tudo bem? É da {title}?\n\n"
-                    f"Vi o perfil de vocês aqui no Google em {city} e passei porque quem busca pelo serviço "
-                    f"de vocês hoje não encontra um botão rápido pra chamar direto no WhatsApp.\n\n"
-                    f"Nós ajudamos empresas a atrair clientes que procuram seus serviços no Google diretamente para o WhatsApp. "
-                    f"Faz sentido conversarmos rapidinho sobre isso?"
+                    f"Vi vocês aqui no Google em {city} e passei pra trocar uma ideia rápida. "
+                    f"A gente é da região e ajuda empresas a crescer no digital — desde criar site/página, ranqueamento no Google, "
+                    f"tráfego pago e artes pra redes sociais até sistemas sob medida pra facilitar a rotina do dia a dia.\n\n"
+                    f"Hoje tem alguma dessas frentes que faria sentido melhorar aí na {title}?"
                 )
 
         diag_ctx = dict(scripts.get("automation_payload") or {})
         diag_ctx["agent_mode"] = effective_mode
-        diag_ctx["campaign_track"] = "pesquisa_contabilidade" if use_research_script else "venda_site_sem_site"
+        diag_ctx["campaign_track"] = (
+            "pesquisa_contabilidade"
+            if use_research_script
+            else ("venda_site_sem_site" if only_no_website else "divulgacao_servicos_completo")
+        )
         diag_ctx.setdefault("primary_pain", lead.get("primary_pain"))
         diag_ctx.setdefault("recommended_service", lead.get("recommended_service"))
         diag_ctx.setdefault("opportunity_score", lead.get("opportunity_score"))
@@ -830,7 +852,8 @@ def prepare_queue_batch(
 def auto_replenish_queue(db_path: Optional[str] = None) -> Dict[str, Any]:
     """
     Se `auto_prepare_queue` estiver ativo nas configurações, completa a fila de aprovação
-    até `auto_prepare_batch_size` (padrão 10: 7 sem site + 3 contabilidade pesquisa) com os melhores leads ainda não abordados.
+    até `auto_prepare_batch_size` (padrão 10: 7 serviços locais/automotivo + 3 contabilidade pesquisa)
+    com os melhores leads ainda não abordados.
     """
     from app.database import get_agent_settings
 
@@ -839,14 +862,16 @@ def auto_replenish_queue(db_path: Optional[str] = None) -> Dict[str, Any]:
         return {"enabled": False, "enqueued_count": 0}
     batch_size = int(settings.get("auto_prepare_batch_size") or 10)
     mode = settings.get("agent_mode") or "apenas_disparo"
-    only_no_site = mode == "apenas_disparo"
-    acc_quota = 3 if (only_no_site and batch_size >= 5) else 0
+    is_dispatch_only = mode == "apenas_disparo"
+    acc_quota = 3 if (is_dispatch_only and batch_size >= 5) else 0
     res = prepare_queue_batch(
         day=1,
         per_day=batch_size,
         only_missing_to_target=True,
-        only_no_website=only_no_site,
-        include_landline_fallback=only_no_site,
+        only_no_website=False,
+        include_landline_fallback=False,
+        segments=list(LOCAL_SERVICES_SEGMENTS) if is_dispatch_only else None,
+        exclude_segments=list(HEALTH_EXCLUDED_SEGMENTS) if is_dispatch_only else None,
         accounting_research_quota=acc_quota,
         mode=mode,
         db_path=db_path,

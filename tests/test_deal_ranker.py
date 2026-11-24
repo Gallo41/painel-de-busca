@@ -516,3 +516,111 @@ def test_prepare_queue_batch_only_no_website_10_per_day(tmp_path, monkeypatch):
     assert tracks.count("pesquisa_contabilidade") == 3
 
 
+def test_detect_segment_and_prepare_batch_automotivo_clima_blocks_health(tmp_path, monkeypatch):
+    from app.database import init_db, list_outreach_queue
+    from app.services.outreach_generator import process_and_save_lead
+    from app.services.deal_ranker import (
+        prepare_queue_batch,
+        HEALTH_EXCLUDED_SEGMENTS,
+        LOCAL_SERVICES_SEGMENTS,
+    )
+
+    assert detect_segment({"title": "Estética Automotiva Prime", "category": "Estética automotiva"})["slug"] == "automotivo"
+    assert detect_segment({"title": "Oficina Mecânica Central", "category": "Oficina mecânica"})["slug"] == "automotivo"
+    assert detect_segment({"title": "ClimaFrio Ar Condicionado", "category": "Climatização"})["slug"] == "climatizacao_reparos"
+
+    db_file = str(tmp_path / "auto_clima.db")
+    monkeypatch.setenv("PAINEL_DB_PATH", db_file)
+    init_db(db_path=db_file)
+
+    # Leads de saúde/odonto que DEVEM ser bloqueados
+    process_and_save_lead(
+        {
+            "title": "Clínica Odonto Bloqueada",
+            "category": "Dentista",
+            "phone": "(19) 99111-0001",
+            "website": "",
+            "city": "Piracicaba",
+            "state": "SP",
+            "niche_slug": "clinicas-odontologicas",
+            "review_count": 300,
+        },
+        run_xray=True,
+        skip_live_network=True,
+        db_path=db_file,
+    )
+    # Leads COM e SEM site de automotivo e climatização
+    for idx in range(1, 6):
+        process_and_save_lead(
+            {
+                "title": f"Estética Automotiva Com Site {idx}",
+                "category": "Estética automotiva",
+                "phone": f"(19) 99222-{idx:04d}",
+                "website": f"https://autoprime{idx}.com.br",
+                "city": "Piracicaba",
+                "state": "SP",
+                "niche_slug": "oficinas-estetica-automotiva",
+                "review_count": 100 + idx,
+            },
+            run_xray=True,
+            skip_live_network=True,
+            db_path=db_file,
+        )
+    for idx in range(1, 5):
+        process_and_save_lead(
+            {
+                "title": f"Clima Ar Condicionado Sem Site {idx}",
+                "category": "Instalação de ar-condicionado",
+                "phone": f"(19) 99333-{idx:04d}",
+                "website": "",
+                "city": "Piracicaba",
+                "state": "SP",
+                "niche_slug": "climatizacao-dedetizacao-reparos",
+                "review_count": 80 + idx,
+            },
+            run_xray=True,
+            skip_live_network=True,
+            db_path=db_file,
+        )
+    # Contabilidades para a cota de pesquisa
+    for idx in range(1, 5):
+        process_and_save_lead(
+            {
+                "title": f"Contabilidade Pesquisa {idx}",
+                "category": "Contabilidade",
+                "phone": f"(19) 99444-{idx:04d}",
+                "website": "",
+                "city": "Piracicaba",
+                "state": "SP",
+                "niche_slug": "contabilidade-consultoria",
+                "review_count": 40 + idx,
+            },
+            run_xray=True,
+            skip_live_network=True,
+            db_path=db_file,
+        )
+
+    res = prepare_queue_batch(
+        day=1,
+        per_day=10,
+        only_no_website=False,
+        include_landline_fallback=False,
+        segments=list(LOCAL_SERVICES_SEGMENTS),
+        exclude_segments=list(HEALTH_EXCLUDED_SEGMENTS),
+        accounting_research_quota=3,
+        mode="apenas_disparo",
+        db_path=db_file,
+    )
+    assert res["enqueued_count"] == 10
+    q_items = list_outreach_queue(status="ready", db_path=db_file)
+    assert len(q_items) == 10
+    titles = [it.get("lead_title") or "" for it in q_items]
+    assert all("Odonto" not in t for t in titles)
+    assert any("Com Site" in t for t in titles)
+    assert any("Sem Site" in t for t in titles)
+    tracks = [(it.get("diagnostic_context") or {}).get("campaign_track") for it in q_items]
+    assert tracks.count("divulgacao_servicos_completo") == 7
+    assert tracks.count("pesquisa_contabilidade") == 3
+
+
+

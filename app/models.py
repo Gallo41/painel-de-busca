@@ -53,6 +53,8 @@ class QueuePrepareBatchRequest(BaseModel):
     day: int = Field(1, ge=1, le=60, description="Dia do plano de disparo (1 = próximos melhores)")
     per_day: int = Field(10, ge=1, le=100, description="Tamanho do lote diário (padrão 10 por dia)")
     segment: Optional[str] = Field(None, description="Slug do nicho real (ex: odontologia)")
+    segments: Optional[List[str]] = Field(None, description="Lista de slugs de segmentos permitidos (ex: ['automotivo', 'climatizacao_reparos'])")
+    exclude_segments: Optional[List[str]] = Field(None, description="Lista de slugs de segmentos bloqueados (ex: ['odontologia', 'saude'])")
     tiers: List[str] = Field(default_factory=lambda: ["A", "B", "C", "D"])
     only_missing_to_target: bool = Field(
         False,
