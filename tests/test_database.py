@@ -18,6 +18,7 @@ from app.database import (
     get_dashboard_stats,
     enqueue_outreach,
     list_outreach_queue,
+    list_outreach_queue_days,
     claim_next_outreach,
     update_outreach_status,
     deduplicate_existing_leads_db,
@@ -321,3 +322,125 @@ def test_migrate_humanized_scripts_db(db_path):
     sc = updated["outreach_scripts"]
     assert "Oi, tudo bem? É da Clínica Antiga SP?" in sc["whatsapp"]
     assert "Olá, equipe da" not in sc["whatsapp"]
+
+
+def test_outreach_queue_day_filter_and_summary(db_path):
+    from datetime import datetime
+
+    lead_ids = []
+    for idx in range(1, 8):
+        lid = upsert_lead(
+            {
+                "place_id": f"day_filter_{idx}",
+                "title": f"Empresa Dia {idx}",
+                "phone": f"(19) 99000-100{idx}",
+                "whatsapp_clean": f"551999000100{idx}",
+                "city": "Piracicaba",
+            },
+            db_path=db_path,
+        )
+        lead_ids.append(lid)
+
+    # 3 itens antigos em 2026-11-10 (para garantir que limit=2 no dia 24 não seja truncado por itens antigos)
+    for lid in lead_ids[:3]:
+        qid = enqueue_outreach(
+            lead_id=lid,
+            channel="whatsapp",
+            recipient=f"551999000100{lid}",
+            subject="",
+            message_body="Antiga",
+            scheduled_for="2026-11-10",
+            db_path=db_path,
+        )
+        update_outreach_status(qid, status="sent", db_path=db_path)
+
+    # 1 item skipped em 2026-11-12 (não deve aparecer em list_outreach_queue_days padrão)
+    q_skip = enqueue_outreach(
+        lead_id=lead_ids[3],
+        channel="whatsapp",
+        recipient="5519990001004",
+        subject="",
+        message_body="Pulada",
+        scheduled_for="2026-11-12",
+        db_path=db_path,
+    )
+    update_outreach_status(q_skip, status="skipped", db_path=db_path)
+
+    # 1 item legado sem scheduled_for, usando sent_at UTC
+    q_legacy = enqueue_outreach(
+        lead_id=lead_ids[4],
+        channel="whatsapp",
+        recipient="5519990001005",
+        subject="",
+        message_body="Legado",
+        scheduled_for=None,
+        db_path=db_path,
+    )
+    legacy_sent_iso = "2026-11-20T15:30:00+00:00"
+    expected_legacy_day = datetime.fromisoformat(legacy_sent_iso).astimezone().date().isoformat()
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE outreach_queue SET status = 'sent', sent_at = ?, created_at = ? WHERE id = ?",
+            (legacy_sent_iso, "2026-11-18T12:00:00+00:00", q_legacy),
+        )
+
+    # 2 itens em 2026-11-24 (1 ready + 1 sent) e 1 item em 2026-11-25 (ready)
+    q_24_a = enqueue_outreach(
+        lead_id=lead_ids[5],
+        channel="whatsapp",
+        recipient="5519990001006",
+        subject="",
+        message_body="Dia 24 A",
+        scheduled_for="2026-11-24",
+        db_path=db_path,
+    )
+    q_24_b = enqueue_outreach(
+        lead_id=lead_ids[6],
+        channel="whatsapp",
+        recipient="5519990001007",
+        subject="",
+        message_body="Dia 24 B",
+        scheduled_for="2026-11-24",
+        db_path=db_path,
+    )
+    update_outreach_status(q_24_b, status="sent", db_path=db_path)
+
+    lid_25 = upsert_lead(
+        {
+            "place_id": "day_filter_25",
+            "title": "Empresa Dia 25",
+            "phone": "(19) 99000-2025",
+            "whatsapp_clean": "5519990002025",
+            "city": "Piracicaba",
+        },
+        db_path=db_path,
+    )
+    enqueue_outreach(
+        lead_id=lid_25,
+        channel="whatsapp",
+        recipient="5519990002025",
+        subject="",
+        message_body="Dia 25",
+        scheduled_for="2026-11-25",
+        db_path=db_path,
+    )
+
+    q24 = list_outreach_queue(day="2026-11-24", limit=2, db_path=db_path)
+    assert [it["id"] for it in q24] == [q_24_a, q_24_b]
+    assert all(it["queue_day"] == "2026-11-24" for it in q24)
+
+    q_leg = list_outreach_queue(day=expected_legacy_day, limit=10, db_path=db_path)
+    assert len(q_leg) == 1
+    assert q_leg[0]["id"] == q_legacy
+    assert q_leg[0]["queue_day"] == expected_legacy_day
+
+    days = list_outreach_queue_days(db_path=db_path)
+    day_keys = [d["day"] for d in days]
+    assert "2026-11-12" not in day_keys  # skipped ignorado
+    assert day_keys == sorted(day_keys, reverse=True)
+    by_day = {d["day"]: d for d in days}
+    assert by_day["2026-11-24"]["total"] == 2
+    assert by_day["2026-11-24"]["ready"] == 1
+    assert by_day["2026-11-24"]["sent"] == 1
+    assert by_day["2026-11-25"]["ready"] == 1
+    assert by_day["2026-11-10"]["sent"] == 3

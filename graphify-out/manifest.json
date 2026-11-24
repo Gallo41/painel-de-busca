@@ -12,9 +12,9 @@
     "semantic_hash": "0f7ed5a48b7b8ae81a782ec4053f3acf"
   },
   "app/database.py": {
-    "mtime": 1795374148.7737324,
-    "seen": 1795374536.2589788,
-    "ast_hash": "08d0effec06f9afee044ec3aeb620d79",
+    "mtime": 1795515844.718169,
+    "seen": 1795515995.296382,
+    "ast_hash": "492992a79fc24b2a3cfe4b0df00ee0ed",
     "semantic_hash": ""
   },
   "app/main.py": {
@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "app/models.py": {
-    "mtime": 1795487526.9431803,
-    "seen": 1795487709.5362046,
-    "ast_hash": "8e1177dd97515fd6911053ceeebf1548",
+    "mtime": 1795515844.720168,
+    "seen": 1795515995.296386,
+    "ast_hash": "df8979a34528e996caab1bdf059ab7d4",
     "semantic_hash": ""
   },
   "app/routers/__init__.py": {
@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "app/routers/outreach_router.py": {
-    "mtime": 1795487526.9451835,
-    "seen": 1795487709.536217,
-    "ast_hash": "8de1d616cb51ebc35b6134780ec82119",
+    "mtime": 1795515844.7222688,
+    "seen": 1795515995.2963932,
+    "ast_hash": "302378cd7a0a55a243aadc4d87170130",
     "semantic_hash": ""
   },
   "app/services/__init__.py": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "app/static/app.js": {
-    "mtime": 1795487526.9477415,
-    "seen": 1795487709.5362494,
-    "ast_hash": "879f0fcbfa3ca36a6ebfedfd1f609422",
+    "mtime": 1795515919.7439065,
+    "seen": 1795515995.2964144,
+    "ast_hash": "b64975db1db333b58f60f77c879fdf91",
     "semantic_hash": ""
   },
   "scripts/git-auto-sync.ps1": {
@@ -108,9 +108,9 @@
     "semantic_hash": ""
   },
   "tests/test_api.py": {
-    "mtime": 1793579972.8614542,
-    "seen": 1793580028.6985204,
-    "ast_hash": "d4b6298dea0ef7481e0bf897231605e8",
+    "mtime": 1795515958.1192431,
+    "seen": 1795515995.296424,
+    "ast_hash": "740d74104aeec708c6859201faadad6d",
     "semantic_hash": ""
   },
   "tests/test_business_discovery.py": {
@@ -120,15 +120,15 @@
     "semantic_hash": ""
   },
   "tests/test_dashboard_ui.py": {
-    "mtime": 1794997170.0053957,
-    "seen": 1794997250.6452317,
-    "ast_hash": "45656baa029150c2f39a91b38a4eb13d",
+    "mtime": 1795515958.1172428,
+    "seen": 1795515995.2964268,
+    "ast_hash": "c7d68720d8b052f4559adff2debc88f7",
     "semantic_hash": ""
   },
   "tests/test_database.py": {
-    "mtime": 1793753367.1716678,
-    "seen": 1793753714.7564037,
-    "ast_hash": "0b1943bb507060ccf404ded30f350495",
+    "mtime": 1795515958.1182418,
+    "seen": 1795515995.296428,
+    "ast_hash": "dbf315d274f5f03978a548e353af957d",
     "semantic_hash": ""
   },
   "tests/test_lead_scorer.py": {
@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "Sprint atual.md": {
-    "mtime": 1795374559.6919472,
-    "seen": 1795374998.274488,
-    "ast_hash": "9cbd7806d2576b15bb74ab06d1aeba2a",
+    "mtime": 1795487730.5421817,
+    "seen": 1795515995.296476,
+    "ast_hash": "296526f73bb9e8fbe69d00248f698f26",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-10-28-painel-de-busca.md": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "app/static/index.html": {
-    "mtime": 1794997008.7898211,
-    "seen": 1794997250.6452742,
-    "ast_hash": "805ae2e9e49e05dfd1939b990f728ffe",
+    "mtime": 1795515919.7489066,
+    "seen": 1795515995.296477,
+    "ast_hash": "b69af0f0756f5d75acd01ce27eae1ab5",
     "semantic_hash": ""
   },
   "docker-compose.yml": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "app/services/deal_ranker.py": {
-    "mtime": 1795487526.9372678,
-    "seen": 1795487709.5362296,
-    "ast_hash": "ecca2e50a6e586e3ed4ae4cbf7a36fb2",
+    "mtime": 1795515844.7211668,
+    "seen": 1795515995.2964003,
+    "ast_hash": "fc673820647974bc67a0c81ce77782e3",
     "semantic_hash": ""
   },
   "scripts/rank_leads.py": {
@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "app/static/analise.js": {
-    "mtime": 1795487526.9496982,
-    "seen": 1795487709.5362475,
-    "ast_hash": "088436e4f2d4552f596a964731d69337",
+    "mtime": 1795515919.7459064,
+    "seen": 1795515995.2964132,
+    "ast_hash": "4f21c9fd73ee6aae7621dc066c5590a2",
     "semantic_hash": ""
   },
   "whatsapp_bridge/lib/bridge_helpers.js": {

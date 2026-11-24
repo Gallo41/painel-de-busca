@@ -121,3 +121,91 @@ def test_outreach_automation_endpoints(client):
     # Verifica que o lead mudou automaticamente para 'contatado'
     r_lead_after = client.get(f"/api/leads/{lead_id}")
     assert r_lead_after.json()["lead_status"] == "contatado"
+
+
+def test_outreach_queue_day_endpoints_and_batch_isolation(client, monkeypatch):
+    from app.services.whatsapp_agent import OUTBOX_LOG
+
+    monkeypatch.setenv("PAINEL_AI_OFFLINE", "1")
+    OUTBOX_LOG.clear()
+
+    created_ids = []
+    for idx in range(1, 5):
+        r_lead = client.post(
+            "/api/leads",
+            json={
+                "title": f"Auto Center Teste {idx}",
+                "category": "Oficina Mecânica",
+                "phone": f"(19) 99100-000{idx}",
+                "city": "Piracicaba",
+                "state": "SP",
+                "niche_slug": "oficinas-mecanicas",
+                "review_rating": 4.8,
+                "review_count": 30 + idx,
+                "run_xray": False,
+            },
+        )
+        assert r_lead.status_code == 200
+        created_ids.append(r_lead.json()["id"])
+
+    # Prepara lote para o dia 2026-11-24
+    r_b1 = client.post(
+        "/api/outreach/prepare-batch",
+        json={
+            "day": 1,
+            "per_day": 2,
+            "only_missing_to_target": True,
+            "segments": ["automotivo"],
+            "mode": "apenas_disparo",
+            "scheduled_for": "2026-11-24",
+        },
+    )
+    assert r_b1.status_code == 200
+    b1 = r_b1.json()
+    assert b1["enqueued_count"] == 2
+    assert b1["scheduled_for"] == "2026-11-24"
+
+    # Prepara lote para outro dia (2026-11-25): não deve ser bloqueado pelos ready do dia 24 nem repetir leads
+    r_b2 = client.post(
+        "/api/outreach/prepare-batch",
+        json={
+            "day": 1,
+            "per_day": 2,
+            "only_missing_to_target": True,
+            "segments": ["automotivo"],
+            "mode": "apenas_disparo",
+            "scheduled_for": "2026-11-25",
+        },
+    )
+    assert r_b2.status_code == 200
+    b2 = r_b2.json()
+    assert b2["enqueued_count"] == 2
+    assert b2["scheduled_for"] == "2026-11-25"
+    assert set(b1["lead_ids"]).isdisjoint(set(b2["lead_ids"]))
+
+    # Listagem filtrada por dia
+    q24 = client.get("/api/outreach/queue?day=2026-11-24").json()
+    q25 = client.get("/api/outreach/queue?day=2026-11-25").json()
+    assert len(q24) == 2
+    assert len(q25) == 2
+    assert all(it["queue_day"] == "2026-11-24" for it in q24)
+    assert all(it["queue_day"] == "2026-11-25" for it in q25)
+
+    # Resumo de dias
+    r_days = client.get("/api/outreach/queue/days")
+    assert r_days.status_code == 200
+    days_payload = r_days.json()
+    assert "today" in days_payload
+    assert [d["day"] for d in days_payload["days"]] == ["2026-11-25", "2026-11-24"]
+    assert days_payload["days"][0]["ready"] == 2
+    assert days_payload["days"][1]["ready"] == 2
+
+    # Disparo em massa restrito apenas ao dia 2026-11-24
+    r_send = client.post("/api/outreach/confirm-send-all?day=2026-11-24")
+    assert r_send.status_code == 200
+    send_data = r_send.json()
+    assert send_data["processed_count"] == 2
+    assert send_data["day"] == "2026-11-24"
+
+    assert len(client.get("/api/outreach/queue?day=2026-11-24&status=sent").json()) == 2
+    assert len(client.get("/api/outreach/queue?day=2026-11-25&status=ready").json()) == 2

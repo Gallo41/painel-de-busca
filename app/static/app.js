@@ -18,6 +18,8 @@ const state = {
   kpiNoSite: false,
   kpiContacted: false,
   isPrinting: false,
+  queueDay: null,
+  queueToday: "",
 };
 
 const SERVICE_LABELS = {
@@ -1176,7 +1178,7 @@ async function enqueueSingleLead(leadId, channel) {
   const res = await fetch("/api/outreach/enqueue", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ lead_ids: [leadId], channels: [channel] }),
+    body: JSON.stringify({ lead_ids: [leadId], channels: [channel], scheduled_for: getActiveQueueTargetDay() }),
   });
   const data = await res.json().catch(() => ({}));
   await loadHealthAndStats();
@@ -1197,11 +1199,67 @@ async function enqueueSelectedLeads(channel) {
   const res = await fetch("/api/outreach/enqueue", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ lead_ids: ids, channels: [channel] }),
+    body: JSON.stringify({ lead_ids: ids, channels: [channel], scheduled_for: getActiveQueueTargetDay() }),
   });
   const data = await res.json();
   await loadHealthAndStats();
   alert(`${data.enqueued_count} guardadas na fila do robô.`);
+}
+
+function getLocalTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatQueueDayFull(dayIso) {
+  if (!dayIso || !/^\d{4}-\d{2}-\d{2}$/.test(dayIso)) return dayIso || "";
+  const [y, m, d] = dayIso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+function formatQueueDayLabel(dayIso, todayIso) {
+  if (!dayIso || dayIso === "ALL") return "Histórico completo";
+  const base = todayIso || getLocalTodayIso();
+  const [y, m, d] = dayIso.split("-");
+  const shortDate = y && m && d ? `${d}/${m}` : dayIso;
+  if (dayIso === base) return `Hoje · ${shortDate}`;
+  const baseDate = new Date(`${base}T12:00:00`);
+  const targetDate = new Date(`${dayIso}T12:00:00`);
+  if (!Number.isNaN(baseDate.getTime()) && !Number.isNaN(targetDate.getTime())) {
+    const diffDays = Math.round((targetDate.getTime() - baseDate.getTime()) / 86400000);
+    if (diffDays === -1) return `Ontem · ${shortDate}`;
+    if (diffDays === 1) return `Amanhã · ${shortDate}`;
+  }
+  return formatQueueDayFull(dayIso);
+}
+
+function getActiveQueueTargetDay() {
+  if (state.queueDay && state.queueDay !== "ALL") return state.queueDay;
+  return state.queueToday || getLocalTodayIso();
+}
+
+function setQueueDaySilent(dayValue) {
+  state.queueDay = dayValue || state.queueToday || getLocalTodayIso();
+}
+
+async function setQueueDay(dayValue) {
+  state.queueDay = dayValue || state.queueToday || getLocalTodayIso();
+  await refreshAgentViews();
+}
+
+async function shiftQueueDay(deltaDays) {
+  const base = getActiveQueueTargetDay();
+  const dt = new Date(`${base}T12:00:00`);
+  if (Number.isNaN(dt.getTime())) return;
+  dt.setDate(dt.getDate() + Number(deltaDays || 0));
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  state.queueDay = `${y}-${m}-${d}`;
+  await refreshAgentViews();
 }
 
 async function openQueueModal() {
@@ -1231,13 +1289,35 @@ async function refreshAgentViews() {
 }
 
 async function buildAgentFullDashboardHtml() {
-  const [settingsBundle, items, convs, consultations, researchBundle] = await Promise.all([
+  const initialDay = state.queueDay || getLocalTodayIso();
+  const initialQueueUrl =
+    initialDay === "ALL"
+      ? "/api/outreach/queue?limit=500"
+      : `/api/outreach/queue?day=${encodeURIComponent(initialDay)}&limit=200`;
+
+  const [settingsBundle, initialItems, daysBundle, convs, consultations, researchBundle] = await Promise.all([
     fetch("/api/agent/settings").then((r) => r.json()).catch(() => ({})),
-    fetch("/api/outreach/queue").then((r) => r.json()).catch(() => []),
+    fetch(initialQueueUrl).then((r) => r.json()).catch(() => []),
+    fetch("/api/outreach/queue/days").then((r) => r.json()).catch(() => ({})),
     fetch("/api/agent/conversations").then((r) => r.json()).catch(() => []),
     fetch("/api/agent/price-consultations").then((r) => r.json()).catch(() => []),
     fetch("/api/agent/research-insights").then((r) => r.json()).catch(() => ({})),
   ]);
+
+  const todayIso = (daysBundle && daysBundle.today) || getLocalTodayIso();
+  state.queueToday = todayIso;
+  let items = initialItems;
+  if (state.queueDay === null) {
+    state.queueDay = todayIso;
+    if (todayIso !== initialDay) {
+      items = await fetch(`/api/outreach/queue?day=${encodeURIComponent(todayIso)}&limit=200`)
+        .then((r) => r.json())
+        .catch(() => []);
+    }
+  }
+  const activeDay = state.queueDay || todayIso;
+  const isAllMode = activeDay === "ALL";
+  const daysList = Array.isArray(daysBundle && daysBundle.days) ? daysBundle.days : [];
 
   const st = settingsBundle.settings || {
     test_mode: true,
@@ -1250,12 +1330,71 @@ async function buildAgentFullDashboardHtml() {
   const currentAgentMode = st.agent_mode || "apenas_disparo";
   const ai = settingsBundle.ai_status || {};
   const bridge = settingsBundle.bridge || {};
-  const visibleItems = (items || []).filter((i) => i.status !== "skipped");
+  const statusOrder = { ready: 0, failed: 1, sending: 2, replied: 3, sent: 4 };
+  const visibleItems = (items || [])
+    .filter((i) => i.status !== "skipped")
+    .slice()
+    .sort((a, b) => {
+      const sa = statusOrder[a.status] ?? 9;
+      const sb = statusOrder[b.status] ?? 9;
+      if (sa !== sb) return sa - sb;
+      if (isAllMode) {
+        const da = a.queue_day || "";
+        const db = b.queue_day || "";
+        if (da !== db) return da < db ? 1 : -1;
+      }
+      return Number(a.id || 0) - Number(b.id || 0);
+    });
   const readyCount = visibleItems.filter((i) => i.status === "ready").length;
+  const sentCount = visibleItems.filter((i) => i.status === "sent" || i.status === "replied").length;
+  const totalAllDays = daysList.reduce((acc, d) => acc + Number(d.total || 0), 0);
+  const otherDaysWithReady = daysList.filter((d) => d.day !== activeDay && Number(d.ready || 0) > 0);
   const batchTarget = Number(st.auto_prepare_batch_size || 10);
   const researchSummary = researchBundle.summary || {};
   const painCounts = researchBundle.pain_counts || [];
   const insights = researchBundle.insights || [];
+
+  const dayMap = {};
+  daysList.forEach((d) => {
+    if (d && d.day) dayMap[d.day] = d;
+  });
+  const todaySummary = dayMap[todayIso] || { day: todayIso, total: 0, ready: 0 };
+  const otherCandidates = daysList.filter((d) => d.day !== todayIso);
+  const readyFirst = otherCandidates.filter((d) => Number(d.ready || 0) > 0);
+  const nonReadyRest = otherCandidates.filter((d) => Number(d.ready || 0) === 0);
+  const quickOtherDays = readyFirst.concat(nonReadyRest).slice(0, 4);
+  const quickDayEntries = [todaySummary, ...quickOtherDays];
+  if (!isAllMode && activeDay !== todayIso && !quickDayEntries.some((d) => d.day === activeDay)) {
+    quickDayEntries.push(dayMap[activeDay] || { day: activeDay, total: visibleItems.length, ready: readyCount });
+  }
+
+  const dateInputVal = isAllMode ? todayIso : activeDay;
+  const quickPillsHtml = quickDayEntries
+    .map((d) => {
+      const isActive = !isAllMode && activeDay === d.day;
+      const rCount = Number(d.ready || 0);
+      const tCount = Number(d.total || 0);
+      const hasReadyCls = rCount > 0 ? " has-ready" : "";
+      const activeCls = isActive ? " active" : "";
+      const baseLabel = d.day === todayIso ? "Hoje" : formatQueueDayFull(d.day).slice(0, 5);
+      const countText = rCount > 0 ? `${rCount} pronto${rCount === 1 ? "" : "s"}` : `${tCount}`;
+      return `<button class="queue-day-pill${activeCls}${hasReadyCls}" type="button" onclick="setQueueDay('${esc(d.day)}')" title="${esc(formatQueueDayFull(d.day))} (${tCount} na fila, ${rCount} prontos)">${esc(baseLabel)} · <span class="num">${esc(countText)}</span></button>`;
+    })
+    .join("");
+
+  const dayBarHtml = `
+    <div class="queue-day-bar">
+      <div class="queue-day-nav">
+        <button class="btn btn-sm" type="button" onclick="shiftQueueDay(-1)" title="Dia anterior" aria-label="Dia anterior">◀</button>
+        <input type="date" class="queue-day-input" value="${esc(dateInputVal)}" onchange="setQueueDay(this.value)" aria-label="Selecionar dia da fila" />
+        <button class="btn btn-sm" type="button" onclick="shiftQueueDay(1)" title="Próximo dia" aria-label="Próximo dia">▶</button>
+      </div>
+      <div class="queue-day-pills">
+        ${quickPillsHtml}
+        <button class="queue-day-pill${isAllMode ? " active" : ""}" type="button" onclick="setQueueDay('ALL')" title="Ver todos os dias acumulados">Histórico (${fmtInt(totalAllDays)})</button>
+      </div>
+    </div>
+  `;
 
   const qrBlock = bridge.qr_data_url
     ? `<div class="agent-qr-box">
@@ -1267,6 +1406,18 @@ async function buildAgentFullDashboardHtml() {
          <span>·</span>
          <span>IA (chave.env): <strong>${esc((ai.active_providers || ["Pronto"]).join(", "))}</strong></span>
        </div>`;
+
+  const otherDaysHintHtml = otherDaysWithReady.length
+    ? `<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+         ${otherDaysWithReady
+           .slice(0, 4)
+           .map(
+             (d) =>
+               `<button class="btn btn-sm" type="button" onclick="setQueueDay('${esc(d.day)}')">Abrir ${esc(formatQueueDayFull(d.day).slice(0, 5))} (${d.ready} pronto${Number(d.ready) === 1 ? "" : "s"})</button>`
+           )
+           .join("")}
+       </div>`
+    : "";
 
   const queueRowsHtml = visibleItems.length
     ? `<div class="an-tablewrap"><table class="table-leads">
@@ -1290,8 +1441,11 @@ async function buildAgentFullDashboardHtml() {
             const rkBadge = rk
               ? `<div class="meta" style="margin-top:4px"><span class="pain-tag">Tier ${esc(rk.tier)} · Nota ${esc(rk.score)}</span> ${esc(rk.price_alvo || "")}</div>`
               : "";
+            const dayTag = isAllMode && it.queue_day
+              ? `<div class="queue-day-badge">📅 ${esc(formatQueueDayFull(it.queue_day))}</div>`
+              : "";
             return `<tr>
-              <td><strong>${esc(it.lead_title || "Empresa #" + it.lead_id)}</strong><br/><span class="meta">${esc(it.lead_city || "")}</span>${rkBadge}</td>
+              <td><strong>${esc(it.lead_title || "Empresa #" + it.lead_id)}</strong><br/><span class="meta">${esc(it.lead_city || "")}</span>${dayTag}${rkBadge}</td>
               <td><strong>${esc(String(it.channel || "whatsapp").toUpperCase())}</strong><br/><span class="meta">${destLabel}</span></td>
               <td><span class="embedded-pill ${qBadge.cls}">${esc(qBadge.label)}</span></td>
               <td><div class="queue-msg-cell">${esc(it.message_body)}</div></td>
@@ -1311,7 +1465,9 @@ async function buildAgentFullDashboardHtml() {
           })
           .join("")}</tbody>
       </table></div>`
-    : `<div class="empty"><strong>A fila está vazia.</strong>Clique em “🔄 Puxar lote (até ${batchTarget})” acima ou use a aba <a href="#analise">Análise de Leads</a>.</div>`;
+    : isAllMode
+    ? `<div class="empty"><strong>A fila está vazia.</strong>Clique em “🔧 Puxar Lote do Dia” acima ou use a aba <a href="#analise">Análise de Leads</a>.</div>`
+    : `<div class="empty"><strong>Nenhum cliente na fila de ${esc(formatQueueDayLabel(activeDay, todayIso))}.</strong>Clique em “🔧 Puxar Lote do Dia” acima para montar os 10 clientes deste dia ou troque a data acima.${otherDaysHintHtml}</div>`;
 
   const convRowsHtml = (convs || []).length
     ? `<div class="agent-conv-list">
@@ -1422,6 +1578,10 @@ async function buildAgentFullDashboardHtml() {
       </div>`
     : "";
 
+  const section1Title = isAllMode
+    ? `1. Fila Completa — Histórico (${visibleItems.length} cliente(s) · ${readyCount} pronto(s))`
+    : `1. Fila do Dia — ${formatQueueDayLabel(activeDay, todayIso)} (${visibleItems.length} cliente(s) · ${readyCount} pronto(s) · ${sentCount} enviado(s))`;
+
   return `
     <div class="agent-control-box">
       <div class="agent-control-top">
@@ -1460,7 +1620,7 @@ async function buildAgentFullDashboardHtml() {
     </div>
 
     <div class="agent-section-bar">
-      <div class="d-label" style="margin:0">1. Fila Diária de Disparo (${visibleItems.length} na fila · ${readyCount} prontos para enviar a 1ª mensagem)</div>
+      <div class="d-label" style="margin:0">${esc(section1Title)}</div>
       <div class="agent-section-actions">
         <button class="btn btn-sm" type="button" onclick="prepareNoWebsiteBatch(10)" title="Prepara o lote diário de 10 leads (7 Auto/Clima COM e SEM site + 3 Contabilidades p/ pesquisa sutil, bloqueando Saúde)">🔧 Puxar Lote do Dia (7 Auto/Clima + 3 Contab)</button>
         <button class="btn btn-sm" type="button" onclick="prepareAccountingResearchBatch(${batchTarget})" title="Prepara lote só de contabilidades na fila com abordagem sutil de pesquisa">📋 Só Contabilidades (Pesquisa)</button>
@@ -1471,11 +1631,12 @@ async function buildAgentFullDashboardHtml() {
         }
         ${
           readyCount > 0
-            ? `<button class="btn btn-sm btn-primary" type="button" onclick="confirmAndSendAllReady(${readyCount})">🚀 Disparar 1ª Mensagem para Todos (${readyCount})</button>`
+            ? `<button class="btn btn-sm btn-primary" type="button" onclick="confirmAndSendAllReady(${readyCount})">🚀 Disparar 1ª Mensagem${isAllMode ? " para Todos" : " do Dia"} (${readyCount})</button>`
             : ""
         }
       </div>
     </div>
+    ${dayBarHtml}
     ${queueRowsHtml}
 
     <div class="agent-section-bar">
@@ -1497,6 +1658,7 @@ async function changeAgentMode(mode) {
 }
 
 async function prepareNoWebsiteBatch(batchSize) {
+  const targetDay = getActiveQueueTargetDay();
   await fetch("/api/outreach/prepare-batch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1511,12 +1673,15 @@ async function prepareNoWebsiteBatch(batchSize) {
       exclude_segments: ["odontologia", "saude", "psicologia", "fisio_pilates", "estetica"],
       accounting_research_quota: 3,
       mode: "apenas_disparo",
+      scheduled_for: targetDay,
     }),
   });
+  if (state.queueDay === "ALL") state.queueDay = targetDay;
   await refreshAgentViews();
 }
 
 async function prepareAccountingResearchBatch(batchSize) {
+  const targetDay = getActiveQueueTargetDay();
   await fetch("/api/outreach/prepare-batch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1527,8 +1692,10 @@ async function prepareAccountingResearchBatch(batchSize) {
       tiers: ["A", "B", "C", "D"],
       only_missing_to_target: false,
       mode: "pesquisa_dor",
+      scheduled_for: targetDay,
     }),
   });
+  if (state.queueDay === "ALL") state.queueDay = targetDay;
   await refreshAgentViews();
 }
 
@@ -1567,8 +1734,13 @@ async function confirmAndSendQueueItem(queueId) {
 }
 
 async function confirmAndSendAllReady(readyCount) {
-  if (!confirm(`Confirmar e disparar a 1ª mensagem para ${readyCount || "todos os"} leads prontos agora?`)) return;
-  await fetch("/api/outreach/confirm-send-all", { method: "POST" });
+  const activeDay = state.queueDay && state.queueDay !== "ALL" ? state.queueDay : null;
+  const dayMsg = activeDay ? ` do dia ${formatQueueDayFull(activeDay)}` : "";
+  if (!confirm(`Confirmar e disparar a 1ª mensagem para ${readyCount || "todos os"} leads prontos${dayMsg} agora?`)) return;
+  const url = activeDay
+    ? `/api/outreach/confirm-send-all?day=${encodeURIComponent(activeDay)}`
+    : "/api/outreach/confirm-send-all";
+  await fetch(url, { method: "POST" });
   await refreshAgentViews();
 }
 
@@ -1582,6 +1754,7 @@ async function skipQueueItem(queueId) {
 }
 
 async function replenishQueueBatch(batchSize) {
+  const targetDay = getActiveQueueTargetDay();
   await fetch("/api/outreach/prepare-batch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1595,8 +1768,10 @@ async function replenishQueueBatch(batchSize) {
       exclude_segments: ["odontologia", "saude", "psicologia", "fisio_pilates", "estetica"],
       accounting_research_quota: 3,
       mode: "apenas_disparo",
+      scheduled_for: targetDay,
     }),
   });
+  if (state.queueDay === "ALL") state.queueDay = targetDay;
   await refreshAgentViews();
 }
 
@@ -1986,5 +2161,8 @@ window.refreshAgentViews = refreshAgentViews;
 window.formatPhoneDisplay = formatPhoneDisplay;
 window.humanQueueStatus = humanQueueStatus;
 window.humanConvStatus = humanConvStatus;
+window.setQueueDay = setQueueDay;
+window.setQueueDaySilent = setQueueDaySilent;
+window.shiftQueueDay = shiftQueueDay;
 
 window.addEventListener("DOMContentLoaded", initDashboard);

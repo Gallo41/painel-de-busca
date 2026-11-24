@@ -1,5 +1,6 @@
 import csv
 import io
+from datetime import date
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
@@ -11,6 +12,7 @@ from app.database import (
     get_lead,
     list_leads,
     list_outreach_queue,
+    list_outreach_queue_days,
     normalize_agent_mode,
     update_outreach_status,
 )
@@ -110,6 +112,7 @@ def api_prepare_outreach_batch(payload: Optional[QueuePrepareBatchRequest] = Non
         include_landline_fallback=req.include_landline_fallback,
         accounting_research_quota=req.accounting_research_quota,
         mode=req.mode,
+        scheduled_for=req.scheduled_for,
     )
 
 
@@ -117,9 +120,21 @@ def api_prepare_outreach_batch(payload: Optional[QueuePrepareBatchRequest] = Non
 def api_list_outreach_queue(
     status: Optional[str] = Query(None, description="'ready', 'sending', 'sent', 'replied', 'failed'"),
     channel: Optional[str] = Query(None, description="'whatsapp', 'email', 'instagram'"),
-    limit: int = Query(100, ge=1, le=500),
+    day: Optional[str] = Query(None, description="Filtrar por dia local YYYY-MM-DD (ex: 2026-11-24)"),
+    limit: int = Query(100, ge=1, le=2000),
 ) -> List[Dict[str, Any]]:
-    return list_outreach_queue(status=status, channel=channel, limit=limit)
+    return list_outreach_queue(status=status, channel=channel, limit=limit, day=day)
+
+
+@router.get("/queue/days")
+def api_list_outreach_queue_days(
+    channel: Optional[str] = Query(None, description="'whatsapp', 'email', 'instagram'"),
+) -> Dict[str, Any]:
+    """Lista os dias presentes na fila com contagens por status e a data de hoje no servidor."""
+    return {
+        "today": date.today().isoformat(),
+        "days": list_outreach_queue_days(channel=channel),
+    }
 
 
 @router.post("/claim")
@@ -171,9 +186,11 @@ def api_confirm_and_send_outreach_item(
 
 
 @router.post("/confirm-send-all")
-def api_confirm_and_send_all_ready() -> Dict[str, Any]:
-    """Confirma e dispara a 1ª mensagem para todos os itens com status `ready` na fila."""
-    ready_items = list_outreach_queue(status="ready", channel="whatsapp", limit=100)
+def api_confirm_and_send_all_ready(
+    day: Optional[str] = Query(None, description="Disparar apenas os itens ready deste dia YYYY-MM-DD"),
+) -> Dict[str, Any]:
+    """Confirma e dispara a 1ª mensagem para todos os itens com status `ready` na fila (ou apenas do dia informado)."""
+    ready_items = list_outreach_queue(status="ready", channel="whatsapp", limit=200, day=day)
     results = []
     for it in ready_items:
         try:
@@ -181,7 +198,7 @@ def api_confirm_and_send_all_ready() -> Dict[str, Any]:
             results.append(res)
         except Exception as e:
             results.append({"ok": False, "queue_id": it["id"], "error": str(e)})
-    return {"processed_count": len(results), "results": results}
+    return {"processed_count": len(results), "day": day, "results": results}
 
 
 

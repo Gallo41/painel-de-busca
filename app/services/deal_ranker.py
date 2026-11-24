@@ -580,6 +580,7 @@ def prepare_queue_batch(
     include_landline_fallback: bool = False,
     accounting_research_quota: int = 0,
     mode: Optional[str] = None,
+    scheduled_for: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
@@ -590,6 +591,7 @@ def prepare_queue_batch(
       - (quota) escritórios de contabilidade com o script sutil de pesquisa de dor contábil
     """
     from app.database import (
+        _extract_local_day,
         br_phone_variants,
         enqueue_outreach,
         get_agent_settings,
@@ -604,8 +606,15 @@ def prepare_queue_batch(
         default="venda_comercial",
     )
 
+    explicit_scheduled = _extract_local_day(scheduled_for) if scheduled_for else None
+
     queue = list_outreach_queue(limit=100000, db_path=db_path)
-    ready_items = [q for q in queue if q.get("status") == "ready" and q.get("channel") == "whatsapp"]
+    ready_items = [
+        q for q in queue
+        if q.get("status") == "ready"
+        and q.get("channel") == "whatsapp"
+        and (not explicit_scheduled or q.get("queue_day") == explicit_scheduled)
+    ]
     ready_now = len(ready_items)
     per_day = max(1, min(100, int(per_day or 10)))
     acc_quota = max(0, min(per_day, int(accounting_research_quota or 0)))
@@ -623,6 +632,7 @@ def prepare_queue_batch(
                 "ready_in_queue": ready_now,
                 "already_full": True,
                 "day": day,
+                "scheduled_for": explicit_scheduled,
             }
     else:
         needed = per_day
@@ -751,13 +761,13 @@ def prepare_queue_batch(
 
     if only_missing_to_target:
         candidates = combined_ready
-        scheduled_for = plan[0]["date"] if plan else None
+        scheduled_for_out = explicit_scheduled or date.today().isoformat()
     elif 1 <= day <= len(plan):
         candidates = plan[day - 1]["leads"]
-        scheduled_for = plan[day - 1]["date"]
+        scheduled_for_out = explicit_scheduled or plan[day - 1]["date"]
     else:
         candidates = []
-        scheduled_for = None
+        scheduled_for_out = explicit_scheduled
 
     queue_ids: List[int] = []
     lead_ids: List[int] = []
@@ -830,7 +840,7 @@ def prepare_queue_batch(
             subject="",
             message_body=body,
             diagnostic_context=diag_ctx,
-            scheduled_for=scheduled_for,
+            scheduled_for=scheduled_for_out,
             db_path=db_path,
         )
         queue_ids.append(qid)
@@ -844,7 +854,7 @@ def prepare_queue_batch(
         "ready_in_queue": ready_now + len(queue_ids),
         "already_full": False,
         "day": day,
-        "scheduled_for": scheduled_for,
+        "scheduled_for": scheduled_for_out,
         "mode": effective_mode,
     }
 

@@ -265,6 +265,9 @@ async function anPreparePlanDay() {
     AN.prepMsg = data.enqueued_count
       ? data.enqueued_count + " lead(s) colocados na fila de aprovação (nada enviado ainda)."
       : "Nenhum lead novo para preparar nesse lote (já estão na fila ou sem elegíveis).";
+    if (data.scheduled_for && typeof window.setQueueDaySilent === "function") {
+      window.setQueueDaySilent(data.scheduled_for);
+    }
     if (typeof loadHealthAndStats === "function") await loadHealthAndStats();
     AN.prepBusy = false;
     await loadAnalysis(true);

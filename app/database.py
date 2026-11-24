@@ -3,7 +3,7 @@ import os
 import re
 import sqlite3
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
 DEFAULT_DB_PATH = os.path.join(
@@ -1023,12 +1023,40 @@ def enqueue_outreach(
         return int(cur.lastrowid)
 
 
+def _extract_local_day(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        return raw
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone()
+        return dt.date().isoformat()
+    except ValueError:
+        m = re.match(r"^(\d{4}-\d{2}-\d{2})", raw)
+        return m.group(1) if m else None
+
+
+def _compute_queue_day(item: Dict[str, Any]) -> str:
+    return (
+        _extract_local_day(item.get("scheduled_for"))
+        or _extract_local_day(item.get("sent_at"))
+        or _extract_local_day(item.get("created_at"))
+        or date.today().isoformat()
+    )
+
+
 def _deserialize_outreach(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
     if not row:
         return None
     d = dict(row)
     d["diagnostic_context"] = json.loads(d.pop("diagnostic_context_json", "{}"))
     d["webhook_response"] = json.loads(d.pop("webhook_response_json", "{}"))
+    d["queue_day"] = _compute_queue_day(d)
     return d
 
 
@@ -1036,6 +1064,7 @@ def list_outreach_queue(
     status: Optional[str] = None,
     channel: Optional[str] = None,
     limit: int = 100,
+    day: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     clauses = ["1=1"]
@@ -1046,7 +1075,11 @@ def list_outreach_queue(
     if channel:
         clauses.append("q.channel = ?")
         params.append(channel.strip().lower())
-    params.append(limit)
+
+    target_day = (_extract_local_day(day) or day.strip()) if day else None
+    limit_clause = "" if target_day else "LIMIT ?"
+    if not target_day:
+        params.append(limit)
 
     sql = f"""
         SELECT q.*, l.title AS lead_title, l.city AS lead_city, l.assigned_to AS lead_assigned_to
@@ -1054,11 +1087,51 @@ def list_outreach_queue(
         LEFT JOIN leads l ON l.id = q.lead_id
         WHERE {' AND '.join(clauses)}
         ORDER BY q.id ASC
-        LIMIT ?
+        {limit_clause}
     """
     with get_connection(db_path) as conn:
         rows = conn.execute(sql, params).fetchall()
-    return [_deserialize_outreach(r) for r in rows if r]
+    items = [_deserialize_outreach(r) for r in rows if r]
+    if target_day:
+        return [it for it in items if it.get("queue_day") == target_day][:limit]
+    return items
+
+
+def list_outreach_queue_days(
+    channel: Optional[str] = None,
+    include_skipped: bool = False,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    clauses = ["1=1"]
+    params: List[Any] = []
+    if channel:
+        clauses.append("channel = ?")
+        params.append(channel.strip().lower())
+    if not include_skipped:
+        clauses.append("status != 'skipped'")
+
+    sql = f"""
+        SELECT id, status, scheduled_for, sent_at, created_at
+        FROM outreach_queue
+        WHERE {' AND '.join(clauses)}
+        ORDER BY id ASC
+    """
+    with get_connection(db_path) as conn:
+        rows = conn.execute(sql, params).fetchall()
+
+    buckets: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        d_iso = _compute_queue_day(dict(row))
+        bucket = buckets.setdefault(
+            d_iso,
+            {"day": d_iso, "total": 0, "ready": 0, "sending": 0, "sent": 0, "replied": 0, "failed": 0},
+        )
+        bucket["total"] += 1
+        st = (row["status"] or "").strip().lower()
+        if st in ("ready", "sending", "sent", "replied", "failed"):
+            bucket[st] += 1
+
+    return sorted(buckets.values(), key=lambda x: x["day"], reverse=True)
 
 
 def claim_next_outreach(
@@ -1067,6 +1140,7 @@ def claim_next_outreach(
     db_path: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     now = _now_iso()
+    today_cutoff = max(now, f"{date.today().isoformat()}T23:59:59")
     with get_connection(db_path) as conn:
         row = conn.execute(
             """
@@ -1076,7 +1150,7 @@ def claim_next_outreach(
             ORDER BY id ASC
             LIMIT 1
             """,
-            (channel.strip().lower(), now),
+            (channel.strip().lower(), today_cutoff),
         ).fetchone()
         if not row:
             return None

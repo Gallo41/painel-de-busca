@@ -75,6 +75,7 @@ class QueuePrepareBatchRequest(BaseModel):
         description="Quantidade de escritórios de contabilidade (com script de pesquisa sutil) para incluir em cada lote diário (ex: 3 em lote de 10)",
     )
     mode: Optional[str] = Field(None, description="'apenas_disparo', 'pesquisa_dor', 'validacao_mvp' ou 'venda_comercial'")
+    scheduled_for: Optional[str] = Field(None, description="Data alvo YYYY-MM-DD para o lote na fila (ex: dia selecionado no painel)")
 
 
 class OutreachClaimRequest(BaseModel):
