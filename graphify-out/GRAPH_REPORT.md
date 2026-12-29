@@ -1,17 +1,17 @@
-# Graph Report - Painel de Busca  (2026-11-24)
+# Graph Report - Painel de Busca  (2026-12-29)
 
 ## Corpus Check
-- 69 files · ~82,882 words
+- 73 files · ~85,641 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: .bat 5, (none) 1, .ico 1)
 
 ## Summary
-- 995 nodes · 2501 edges · 60 communities (48 shown, 12 thin omitted)
+- 1026 nodes · 2627 edges · 65 communities (53 shown, 12 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 67 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8413fe80`
+- Built from commit: `2afa7b73`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -49,9 +49,9 @@
 - Mapa do projeto
 - AGENTS.md
 - outreach_generator.py
-- agent_router.py
+- outreach_router.py
 - server.js
-- typing
+- get_niches_by_slugs
 - 2. Arquitetura Técnica e Componentes
 - package.json
 - PersistentMessageStore
@@ -64,24 +64,29 @@
 - initDashboard
 - leads_router.py
 - maps_scraper.py
-- os
+- test_installer_integrity.py
 - startWhatsApp
-- api_create_and_run_job
-- api_tool_delete_maps_job
+- whatsapp_agent.py
+- deal_ranker.py
 - KeyedSendQueue
 - onFilterChange
+- rank_leads
+- list_outreach_queue
+- enrich_emails
+- test_installer_integrity.py
+- Diário de Treinamento da IA Comercial (WhatsApp)
 
 ## God Nodes (most connected - your core abstractions)
 1. `get_connection()` - 47 edges
-2. `get_agent_settings()` - 30 edges
-3. `suggest_price()` - 25 edges
-4. `list_outreach_queue()` - 24 edges
-5. `process_and_save_lead()` - 24 edges
-6. `generate_agent_reply()` - 24 edges
-7. `get_lead()` - 23 edges
-8. `prepare_queue_batch()` - 23 edges
-9. `process_incoming_webhook()` - 21 edges
-10. `refreshAgentViews()` - 21 edges
+2. `get_agent_settings()` - 32 edges
+3. `process_conversation_turn()` - 27 edges
+4. `generate_agent_reply()` - 26 edges
+5. `get_lead()` - 25 edges
+6. `suggest_price()` - 25 edges
+7. `list_outreach_queue()` - 24 edges
+8. `process_and_save_lead()` - 24 edges
+9. `prepare_queue_batch()` - 23 edges
+10. `generate_prototype_for_lead()` - 22 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `2.3. Motor do Agente WhatsApp (`app/services/whatsapp_agent.py`)` --references--> `moeda_br()`  [INFERRED]
@@ -98,15 +103,15 @@
 ## Import Cycles
 - None detected.
 
-## Communities (60 total, 12 thin omitted)
+## Communities (65 total, 12 thin omitted)
 
 ### Community 0 - "business_discovery.py"
-Cohesion: 0.08
-Nodes (29): check_registro_br_availability(), check_site_availability_and_ssl(), _default_http_get(), discover_companies_by_cnae_and_city(), extract_hostname(), format_cnpj(), is_social_or_directory_url(), lookup_cnpj_embedded() (+21 more)
+Cohesion: 0.07
+Nodes (31): build_casadosdados_links(), check_registro_br_availability(), check_site_availability_and_ssl(), _default_http_get(), discover_companies_by_cnae_and_city(), extract_hostname(), format_cnpj(), is_social_or_directory_url() (+23 more)
 
 ### Community 1 - "scrape.py"
-Cohesion: 0.08
-Nodes (20): harvest_completed_docker_jobs_for_city(), collect_keywords(), contact_links(), dedupe(), enrich_emails(), work(), enrich_socials(), work() (+12 more)
+Cohesion: 0.13
+Nodes (10): collect_keywords(), contact_links(), extract_emails(), grid_cells(), _host(), in_bbox(), load_env_file(), main() (+2 more)
 
 ### Community 2 - "app.js"
 Cohesion: 0.08
@@ -125,12 +130,12 @@ Cohesion: 0.22
 Nodes (8): 1. O instalador avisou que o Python não foi encontrado e o winget falhou, 2. Porta 8090 já em uso, 3. Como gerar um executável `.exe` independente?, 💻 Como Abrir no Dia a Dia, ⚙️ Dúvidas Frequentes & Resolução de Problemas, 🚀 Guia de Instalação e Uso Rápido — Painel de Busca, ⚡ Instalação em 1 Clique (Método Recomendado), 🛡️ Sistema com Auto-Cura Integrado
 
 ### Community 6 - "test_whatsapp_agent.py"
-Cohesion: 0.09
-Nodes (25): _call_gemini_native(), call_llm_chat(), _call_openai_compatible(), get_ai_status(), load_ai_keys(), _strip_thinking_blocks(), resolve_niche_theme(), limpar_texto_whatsapp() (+17 more)
+Cohesion: 0.10
+Nodes (23): _call_gemini_native(), call_llm_chat(), _call_openai_compatible(), get_ai_status(), load_ai_keys(), _strip_thinking_blocks(), agent_client(), _create_sample_lead() (+15 more)
 
 ### Community 7 - "test_deal_ranker.py"
-Cohesion: 0.06
-Nodes (65): _extract_local_day(), init_db(), list_leads(), list_outreach_queue(), api_leads_ranking(), auto_replenish_queue(), _band_reais(), build_analytics() (+57 more)
+Cohesion: 0.20
+Nodes (21): detect_segment(), suggest_price(), _lead(), test_agent_price_uses_lead_specific_value_when_lead_given(), test_bigger_and_high_ticket_niches_cost_more(), test_catalog_prices_were_lowered_and_ranker_follows(), test_explicit_scope_is_respected(), test_institutions_and_discarded_leads_are_excluded() (+13 more)
 
 ### Community 8 - "Regra Mandatória: Commit e Sincronização Automática com GitHub"
 Cohesion: 0.50
@@ -217,12 +222,12 @@ Cohesion: 0.40
 Nodes (4): Aplicação observada, Camada de agentes, Contexto, Git e Graphify, Mapa do projeto
 
 ### Community 38 - "outreach_generator.py"
-Cohesion: 0.11
-Nodes (13): score_and_classify_lead(), build_ready_report_for_lead(), generate_outreach_scripts(), process_leads_batch(), test_score_lead_for_complex_system_expansion(), test_score_lead_with_offline_website(), test_score_lead_without_website_and_free_domain(), test_generate_outreach_scripts_for_complex_system() (+5 more)
-
-### Community 39 - "agent_router.py"
 Cohesion: 0.05
-Nodes (26): create_app(), AgentSettingsUpdate, AgentWebhookPayload, BossManualReplyRequest, ConversationControlRequest, LeadManagementUpdate, ManualLeadCreate, OutreachClaimRequest (+18 more)
+Nodes (16): score_and_classify_lead(), build_ready_report_for_lead(), generate_outreach_scripts(), process_leads_batch(), client(), client(), test_score_lead_for_complex_system_expansion(), test_score_lead_with_offline_website() (+8 more)
+
+### Community 39 - "outreach_router.py"
+Cohesion: 0.07
+Nodes (42): get_latest_lead_prototype(), AgentSettingsUpdate, AgentWebhookPayload, BossManualReplyRequest, ConversationControlRequest, LeadManagementUpdate, ManualLeadCreate, OutreachClaimRequest (+34 more)
 
 ### Community 40 - "server.js"
 Cohesion: 0.06
@@ -247,13 +252,13 @@ Nodes (33): activeInboundLidByPhone, app, AUTH_DIR, baileysLogger, {
   KeyedSendQueue,
 }, { ensureBaileysPatched }, express (+25 more)
 
-### Community 41 - "typing"
-Cohesion: 0.18
-Nodes (11): build_keywords_for_job(), generate_sample_leads_for_niches(), normalize_whatsapp_br(), parse_csv_content_to_leads(), get_niches_by_slugs(), test_build_keywords_for_job(), test_default_niches_catalog_completeness(), test_generate_sample_leads_for_niches() (+3 more)
+### Community 41 - "get_niches_by_slugs"
+Cohesion: 0.22
+Nodes (10): build_keywords_for_job(), generate_sample_leads_for_niches(), normalize_whatsapp_br(), parse_csv_content_to_leads(), get_niches_by_slugs(), test_build_keywords_for_job(), test_default_niches_catalog_completeness(), test_generate_sample_leads_for_niches() (+2 more)
 
 ### Community 42 - "2. Arquitetura Técnica e Componentes"
-Cohesion: 0.15
-Nodes (11): moeda_br(), 1. Visão Geral e Objetivos, 2.1. Persistência SQLite (`app/database.py`), 2.2. Provedor Multi-IA Resiliente (`app/services/ai_provider.py`), 2.3. Motor do Agente WhatsApp (`app/services/whatsapp_agent.py`), 2.4. Micro-Bridge WhatsApp QR Code (`whatsapp_bridge/`), 2.5. Fábrica de Protótipos via IA (`app/services/prototype_generator.py`), 2.6. Rotas de API e Interface no Painel (`app/routers/agent_router.py` & `app/static/`) (+3 more)
+Cohesion: 0.18
+Nodes (10): 1. Visão Geral e Objetivos, 2.1. Persistência SQLite (`app/database.py`), 2.2. Provedor Multi-IA Resiliente (`app/services/ai_provider.py`), 2.3. Motor do Agente WhatsApp (`app/services/whatsapp_agent.py`), 2.4. Micro-Bridge WhatsApp QR Code (`whatsapp_bridge/`), 2.5. Fábrica de Protótipos via IA (`app/services/prototype_generator.py`), 2.6. Rotas de API e Interface no Painel (`app/routers/agent_router.py` & `app/static/`), 2. Arquitetura Técnica e Componentes (+2 more)
 
 ### Community 43 - "package.json"
 Cohesion: 0.12
@@ -268,8 +273,8 @@ Cohesion: 0.19
 Nodes (23): applyFilters(), cleanWhatsAppNumber(), enqueueSelectedLeads(), fmtRating(), hasNoSite(), isContacted(), labelStatus(), markLeadContacted() (+15 more)
 
 ### Community 47 - "database.py"
-Cohesion: 0.05
-Nodes (108): append_agent_message(), br_phone_variants(), claim_next_outreach(), _compute_queue_day(), create_or_activate_agent_conversation(), create_price_consultation(), create_search_job(), deduplicate_existing_leads_db() (+100 more)
+Cohesion: 0.08
+Nodes (54): claim_next_outreach(), _compute_queue_day(), create_or_activate_agent_conversation(), create_price_consultation(), create_search_job(), deduplicate_existing_leads_db(), delete_agent_messages_after(), _deserialize_conversation() (+46 more)
 
 ### Community 48 - "dependencies"
 Cohesion: 0.29
@@ -288,48 +293,68 @@ Cohesion: 0.18
 Nodes (13): bindShortcuts(), closeDetailOverlay(), closeLeadModal(), closeManualModal(), closeQueueModal(), initDashboard(), initTheme(), loadLeads() (+5 more)
 
 ### Community 52 - "leads_router.py"
-Cohesion: 0.12
-Nodes (23): api_casadosdados_links(), api_check_registro_br(), api_create_manual_lead(), api_get_executive_summary(), api_get_lead(), api_health(), api_import_csv(), api_list_jobs() (+15 more)
+Cohesion: 0.09
+Nodes (29): api_casadosdados_links(), api_check_registro_br(), api_create_and_run_job(), api_create_manual_lead(), api_get_executive_summary(), api_get_lead(), api_health(), api_import_csv() (+21 more)
 
 ### Community 53 - "maps_scraper.py"
-Cohesion: 0.22
-Nodes (9): check_scraper_engine_health(), _clean_maps_address(), delete_engine_job(), geocode_city_embedded(), infer_niche_slug_from_row(), list_engine_jobs(), run_live_maps_scrape(), start_scraper_engine_docker() (+1 more)
+Cohesion: 0.16
+Nodes (10): _clean_maps_address(), delete_engine_job(), geocode_city_embedded(), harvest_completed_docker_jobs_for_city(), infer_niche_slug_from_row(), run_live_maps_scrape(), _strip_accents_lower(), dedupe() (+2 more)
 
-### Community 54 - "os"
-Cohesion: 0.24
-Nodes (5): main(), open_browser(), test_gitignore_protects_binaries_and_builds(), test_installer_assets_exist(), test_installer_scripts_contain_key_routines()
+### Community 54 - "test_installer_integrity.py"
+Cohesion: 0.26
+Nodes (3): main(), open_browser(), geocode()
 
 ### Community 55 - "startWhatsApp"
 Cohesion: 0.22
 Nodes (8): extractMessageText(), forwardToFastApi(), getMessage(), httpServer, recordProcessedId(), saveInboundLidChats(), scheduleReconnect(), startWhatsApp()
 
-### Community 56 - "api_create_and_run_job"
-Cohesion: 0.33
-Nodes (4): api_create_and_run_job(), build_casadosdados_links(), build_executive_summary_report(), test_build_casadosdados_links()
+### Community 56 - "whatsapp_agent.py"
+Cohesion: 0.07
+Nodes (59): append_agent_message(), br_phone_variants(), get_agent_conversation(), get_agent_settings(), get_lead(), list_agent_messages(), normalize_agent_mode(), normalize_phone_digits() (+51 more)
+
+### Community 57 - "deal_ranker.py"
+Cohesion: 0.18
+Nodes (18): auto_replenish_queue(), _band_reais(), _catalog(), _cell(), compact_item(), contact_channel(), export_ranking_csv(), _fmt_reais() (+10 more)
 
 ### Community 59 - "onFilterChange"
 Cohesion: 0.29
 Nodes (7): applyQuickTab(), clearAllFilters(), kpiClick(), onFilterChange(), onInlineSearch(), setStatusFilter(), toggleDomainFreeFilter()
 
+### Community 60 - "rank_leads"
+Cohesion: 0.18
+Nodes (12): list_leads(), api_leads_ranking(), build_analytics(), build_outreach_plan(), group_by_segment(), rank_leads(), sort_key(), main() (+4 more)
+
+### Community 61 - "list_outreach_queue"
+Cohesion: 0.33
+Nodes (8): _extract_local_day(), list_outreach_queue(), prepare_queue_batch(), process_and_save_lead(), test_detect_segment_and_prepare_batch_automotivo_clima_blocks_health(), test_prepare_queue_batch_enqueues_only_ready_and_respects_target(), test_prepare_queue_batch_only_no_website_10_per_day(), test_segment_detects_contabilidade_and_prepare_batch_pesquisa_mode()
+
+### Community 62 - "enrich_emails"
+Cohesion: 0.24
+Nodes (7): enrich_emails(), work(), enrich_socials(), work(), _fetch_cached(), _fetch_html(), _find_socials()
+
+### Community 63 - "test_installer_integrity.py"
+Cohesion: 0.70
+Nodes (3): test_gitignore_protects_binaries_and_builds(), test_installer_assets_exist(), test_installer_scripts_contain_key_routines()
+
 ## Knowledge Gaps
 - **2 isolated node(s):** `README Painel de Busca`, `Sprint Atual`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 354 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 362 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `create_app()` connect `agent_router.py` to `test_deal_ranker.py`, `test_whatsapp_agent.py`, `outreach_generator.py`, `database.py`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Why does `get_agent_settings()` connect `whatsapp_agent.py` to `outreach_router.py`, `database.py`, `leads_router.py`, `deal_ranker.py`, `rank_leads`, `list_outreach_queue`?**
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **What connects `README Painel de Busca`, `Sprint Atual` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `business_discovery.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.07857142857142857 - nodes in this community are weakly interconnected._
-- **Why does `moeda_br()` connect `2. Arquitetura Técnica e Componentes` to `database.py`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+  _Cohesion score 0.07199032062915911 - nodes in this community are weakly interconnected._
+- **Why does `create_app()` connect `database.py` to `test_whatsapp_agent.py`, `list_outreach_queue`, `outreach_generator.py`, `test_deal_ranker.py`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Should `scrape.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.08414634146341464 - nodes in this community are weakly interconnected._
-- **Why does `get_agent_settings()` connect `database.py` to `leads_router.py`, `agent_router.py`, `test_deal_ranker.py`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+  _Cohesion score 0.13438735177865613 - nodes in this community are weakly interconnected._
+- **Why does `check_registro_br_availability()` connect `business_discovery.py` to `leads_router.py`, `database.py`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **Should `app.js` be split into smaller, more focused modules?**
   _Cohesion score 0.08080808080808081 - nodes in this community are weakly interconnected._

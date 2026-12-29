@@ -51,5 +51,6 @@ data/exports/
 Projetos Quecine/
 exports/
 whatsapp_bridge/auth_info/
+whatsapp_bridge/auth_info_old_*/
 whatsapp_bridge/.env
 

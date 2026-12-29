@@ -1,33 +1,35 @@
-# Sprint Atual: Pivô para Serviços Locais & Automotivo + Portfólio Completo (7 Auto/Clima + 3 Contab/dia)
+# Sprint Atual: Reset Comercial DDD 19 + 5 Novos Nichos + IA `venda_comercial` + Handoff Antigravity
 
 - **Projeto**: Painel de Busca (`c:\Projetos Quecine\Painel de Busca`)
-- **Data de Início**: 23/11/2026 às 23:27
-- **Status**: Concluído (100%)
+- **Data**: 29/12/2026
+- **Status**: Infraestrutura e Fila Prontas (aguardando leitura do QR Code do WhatsApp para iniciar disparos)
 - **Repositório GitHub**: `https://github.com/Gallo41/painel-de-busca.git`
 
 ---
 
 ## 🎯 Objetivo da Sprint
-Pivotar a campanha comercial diária (10/dia em modo `apenas_disparo` — apenas 1ª mensagem, IA desligada para respostas) após feedbacks negativos no nicho odontológico/médico:
-1. **Bloqueio de Saúde & Novos Nichos (`automotivo` e `climatizacao_reparos`)**:
-   - Corrigir precedência em `infer_niche_slug_from_row` (`app/services/maps_scraper.py`) para que "Estética Automotiva" não caia em clínica médica/estética.
-   - Adicionar segmentos `automotivo` e `climatizacao_reparos` em `app/services/deal_ranker.py` + parâmetros `segments` e `exclude_segments` em `prepare_queue_batch` / `QueuePrepareBatchRequest`.
-   - Bloquear `odontologia`, `saude`, `psicologia`, `fisio_pilates` e `estetica` na fila automática diária.
-2. **Abertura para Empresas COM e SEM Site + Nova Mensagem Consultiva Multi-Serviço**:
-   - Atualizar `app/services/outreach_generator.py` para cobrir de forma leve e consultiva: criação de sites/LPs, ranqueamento no Google, tráfego pago, artes para redes sociais e sistemas sob medida para necessidades específicas da rotina.
-   - Preservar intactos `whatsapp_pesquisa` e `whatsapp_mvp` para as 3 contabilidades diárias.
-3. **Varredura Real Google Maps & Nova Fila Diária**:
-   - Coletar oficinas mecânicas, estética automotiva, climatização e reparos em **Piracicaba** (99 leads) e **Limeira** (84 leads) via Docker `gmaps-scraper`, totalizando **108** empresas com celular WhatsApp direto (65 com site, 43 sem site).
-   - Preservar os 11 envios anteriores (`sent`), enfileirar o próximo lote de 10 (`ready`: 7 Auto/Clima + 3 Contabilidade pesquisa) e exportar cronograma em `exports/fila_automotivo_clima_10_por_dia.md` e `.csv`.
+1. **Backup e limpeza completa do histórico antigo**:
+   - Backup integral salvo em `data/backups/painel_busca_backup_2026-12-29_102936.db`.
+   - Limpeza de 660 leads antigos, filas e conversas anteriores, preservando apenas os 2 leads em `fazendo` (`Dra. Ana Beatriz Volpato` e `Peres Martines Advogado`).
+2. **5 novos nichos na região de Piracicaba / DDD 19**:
+   - Adicionados `marcenarias-marmorarias-vidracarias` e `escolas-cursos-autoescolas` ao catálogo (`niches_catalog.py`), classificador (`maps_scraper.py`) e segmentador (`deal_ranker.py`).
+   - Varredura real no Docker `gmaps-scraper` (Jobs #14 a #23) em **Piracicaba, Saltinho, Rio Claro, Rio das Pedras e Santa Bárbara d'Oeste**: **622 leads** no banco (330 elegíveis verificados com WhatsApp celular DDD 19).
+3. **IA `venda_comercial` + Handoff automático para o Antigravity**:
+   - Modo do agente alterado para `venda_comercial` e `auto_prepare_batch_size = 15`.
+   - Criado `app/services/antigravity_handoff.py` e conectado ao `whatsapp_agent.py` + `GET /api/agent/handoffs` (`agent_router.py`). Ao detectar interesse real, gera `ESCOPO_PROJETO.md` em `exports/interessados/` + protótipo HTML rascunho e notifica o CEO no WhatsApp (`5519999958516`).
+   - Pausa automática ativa caso o CEO responda manualmente pelo celular (`fromMe === true`).
+4. **Fila diária de 15 leads pronta**:
+   - 15 leads DDD 19 limpos na fila (`Q#113` a `Q#128`, 3 de cada nicho), com cronograma exportado em `exports/fila_novos_nichos_15_por_dia.md` e `.csv`.
+   - `auto_send_enabled = 0` por segurança até o CEO escanear o QR Code e autorizar o início dos disparos.
 
 ---
 
-## 📋 Checklist de Progresso Obrigatório (Regra dos 10%)
+## 📋 Checklist de Progresso (Regra dos 10%)
 
-- [x] **10%** - Classificação de nicho e segmentos `automotivo` e `climatizacao_reparos` (`maps_scraper.py`, `deal_ranker.py`)
-- [x] **20%** - Nova mensagem consultiva multi-serviço em `outreach_generator.py` (mantendo `whatsapp_pesquisa` intacto)
-- [x] **30%** - Suporte a `segments` / `exclude_segments` em `models.py`, `outreach_router.py`, `app.js` e `analise.js`
-- [x] **50%** - Varredura real no Google Maps (Docker `gmaps-scraper`) em Piracicaba (Job #12) e Limeira (Job #13): 108 leads prontos com WhatsApp direto
-- [x] **70%** - Novo lote de 10 (`ready`: 7 Auto/Clima + 3 Contab) montado preservando os 11 `sent` + cronograma exportado em `exports/fila_automotivo_clima_10_por_dia.md` e `.csv`
-- [x] **90%** - Testes atualizados (`88 passed` no `pytest`, `7 passed` no `node --test`)
-- [x] **100%** - Graphify atualizado (981 nós, 2447 arestas), Sprint sincronizada e commit revisado
+- [x] **10%** - Backup SQLite e limpeza dos leads/conversas antigas (preservando os 2 `fazendo`)
+- [x] **20%** - Novos nichos e segmentos (`marcenarias-marmorarias-vidracarias`, `escolas-cursos-autoescolas`)
+- [x] **40%** - Serviço `antigravity_handoff.py` + integração em `whatsapp_agent.py` e `agent_router.py` + testes unitários
+- [x] **50%** - Docker `gmaps-scraper` (8080), FastAPI (8090) e `whatsapp_bridge` (3100, QR Code gerado) online
+- [x] **70%** - Varredura real rodada 1 (356 leads) + rodada 2 (267 leads) = 622 leads reais em 5 cidades DDD 19
+- [x] **85%** - Fila diária de 15 leads DDD 19 (3/nicho) revisada sem falsos positivos + exportação `.md`/`.csv`
+- [x] **100%** - Verificação final (testes, Graphify e status dos serviços)

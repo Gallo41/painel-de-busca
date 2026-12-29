@@ -21,6 +21,10 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 
 # (slug, rótulo, regex, multiplicador de ticket, pontos de encaixe com a oferta "lotar o WhatsApp")
 _SEGMENTS = [
+    ("marcenaria_vidro", "Marcenarias, Marmorarias e Vidraçarias", r"marcenar|moveis\s+planejad|movelaria|marmorar|granito|vidracar|esquadria", 1.08, 8),
+    ("arquitetura_solar", "Arquitetura, Engenharia e Energia Solar", r"arquitet|energia\s+solar|fotovolta|placa\s+solar", 1.12, 8),
+    ("educacao", "Escolas de Idiomas, Cursos e Autoescolas", r"escola\s+de\s+idioma|curso\s+de\s+ingles|autoescola|auto\s*escola|formacao\s+de\s+condutor|curso\s+profissional", 1.00, 8),
+    ("gastronomia_eventos", "Restaurantes, Buffets e Eventos", r"restaurante|buffet|espaco\s+(?:de|para)\s+evento|chacara\s+para\s+evento|pizzaria|churrascaria", 0.95, 7),
     ("construtoras", "Construtoras e Engenharia", r"constru|incorporad|engenharia|empreendimento|loteamento|\bobras?\b", 1.10, 4),
     ("imobiliarias", "Imobiliárias e Corretores", r"imobili|corretor|corretora|\bimoveis\b", 1.05, 5),
     ("contabilidade", "Contabilidade e Consultoria", r"contab|contador|auditor|assessoria fiscal|bpo financeiro", 1.05, 8),
@@ -42,9 +46,10 @@ _SEGMENT_REGEX = [(s[0], re.compile(s[2])) for s in _SEGMENTS]
 
 HEALTH_EXCLUDED_SEGMENTS = ("odontologia", "saude", "psicologia", "fisio_pilates", "estetica")
 LOCAL_SERVICES_SEGMENTS = ("automotivo", "climatizacao_reparos")
+NEW_CAMPAIGN_SEGMENTS = ("veterinaria", "arquitetura_solar", "gastronomia_eventos", "marcenaria_vidro", "educacao")
 
-_HIGH_TICKET_SEGMENTS = {"odontologia", "advocacia", "construtoras", "estetica", "contabilidade"}
-_COMPLEX_NEED_SEGMENTS = {"odontologia", "veterinaria", "advocacia", "construtoras", "imobiliarias", "saude", "contabilidade", "automotivo", "climatizacao_reparos"}
+_HIGH_TICKET_SEGMENTS = {"odontologia", "advocacia", "construtoras", "estetica", "contabilidade", "marcenaria_vidro", "arquitetura_solar"}
+_COMPLEX_NEED_SEGMENTS = {"odontologia", "veterinaria", "advocacia", "construtoras", "imobiliarias", "saude", "contabilidade", "automotivo", "climatizacao_reparos", "educacao", "gastronomia_eventos", "arquitetura_solar"}
 
 _INSTITUTION_REGEX = re.compile(
     r"\.gov\.br|\.edu\.br|prefeitura|universidade|faculdade|\bunimep\b|posto de saude|\bupa\b|santa casa|\bubs\b",

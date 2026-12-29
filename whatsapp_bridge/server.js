@@ -817,13 +817,26 @@ app.post("/send/text", async (req, res) => {
       try {
         sent = await sock.sendMessage(targetJid, { text: textStr }, { messageId: preMsgId });
       } catch (primaryErr) {
-        if (fallbackLidJid && fallbackLidJid !== targetJid) {
+        let effectiveFallback =
+          fallbackLidJid ||
+          Array.from(lidToPhoneMap.entries()).find(([, p]) => p === pnDigits)?.[0] ||
+          null;
+        if (!effectiveFallback && targetJid.endsWith("@s.whatsapp.net")) {
+          try {
+            effectiveFallback = await resolvePhoneLidBestEffort(targetJid);
+          } catch (_) {}
+          if (!effectiveFallback) {
+            effectiveFallback =
+              Array.from(lidToPhoneMap.entries()).find(([, p]) => p === pnDigits)?.[0] || null;
+          }
+        }
+        if (effectiveFallback && effectiveFallback !== targetJid) {
           console.warn(
-            `[bridge] Falha ao enviar via ${targetJid}, fazendo fallback para ${fallbackLidJid}:`,
+            `[bridge] Falha ao enviar via ${targetJid}, fazendo fallback para ${effectiveFallback}:`,
             primaryErr.message || primaryErr
           );
-          usedJid = fallbackLidJid;
-          sent = await sock.sendMessage(fallbackLidJid, { text: textStr }, { messageId: preMsgId });
+          usedJid = effectiveFallback;
+          sent = await sock.sendMessage(effectiveFallback, { text: textStr }, { messageId: preMsgId });
         } else {
           throw primaryErr;
         }

@@ -25,6 +25,7 @@ from app.models import (
     QueueConfirmSendRequest,
 )
 from app.services.ai_provider import get_ai_status
+from app.services.antigravity_handoff import list_antigravity_handoffs
 from app.services.prototype_generator import generate_prototype_for_lead
 from app.services.whatsapp_agent import (
     OUTBOX_LOG,
@@ -261,6 +262,11 @@ def api_preview_lead_prototype(lead_id: int) -> HTMLResponse:
     if not proto or not proto.get("html_content"):
         raise HTTPException(status_code=404, detail="Protótipo ainda não gerado para este lead.")
     return HTMLResponse(content=proto["html_content"])
+
+
+@router.get("/handoffs")
+def api_list_handoffs(limit: int = Query(30, ge=1, le=100)) -> List[Dict[str, Any]]:
+    return list_antigravity_handoffs(limit=limit)
 
 
 @router.get("/outbox")

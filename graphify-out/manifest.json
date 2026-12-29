@@ -66,15 +66,15 @@
     "semantic_hash": "b17afa4019c28d7a6645c04fc4400ca5"
   },
   "app/services/maps_scraper.py": {
-    "mtime": 1795487526.9341788,
-    "seen": 1795487709.536234,
-    "ast_hash": "55c244febf45080cffbf923a2473b7e2",
+    "mtime": 1798551026.661443,
+    "seen": 1798560890.4753594,
+    "ast_hash": "78c796132ab9214a1e05c4541459334a",
     "semantic_hash": ""
   },
   "app/services/niches_catalog.py": {
-    "mtime": 1794997554.230969,
-    "seen": 1794998261.871959,
-    "ast_hash": "bff3176c74d447f10d020db72d30576b",
+    "mtime": 1798551026.6604288,
+    "seen": 1798560890.4753666,
+    "ast_hash": "9050840792396aab5a19bdb3bcb878a4",
     "semantic_hash": ""
   },
   "app/services/outreach_generator.py": {
@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "Sprint atual.md": {
-    "mtime": 1795487730.5421817,
-    "seen": 1795515995.296476,
-    "ast_hash": "296526f73bb9e8fbe69d00248f698f26",
+    "mtime": 1798551539.474798,
+    "seen": 1798560890.4757164,
+    "ast_hash": "1fbc26389b340da49736ff257c812625",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-10-28-painel-de-busca.md": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "app/routers/agent_router.py": {
-    "mtime": 1794997619.802393,
-    "seen": 1794998261.871941,
-    "ast_hash": "af13b3676696f16043657f9269d292f5",
+    "mtime": 1798551037.697165,
+    "seen": 1798560890.4752886,
+    "ast_hash": "e86f84c6cb5911d2205f5e6514c06481",
     "semantic_hash": ""
   },
   "app/services/ai_provider.py": {
@@ -366,9 +366,9 @@
     "semantic_hash": ""
   },
   "app/services/whatsapp_agent.py": {
-    "mtime": 1795374230.1453748,
-    "seen": 1795374536.25902,
-    "ast_hash": "f9a4ff08c1872c2fbc80b4fdd9e2245a",
+    "mtime": 1798553440.804487,
+    "seen": 1798560890.4753947,
+    "ast_hash": "dad8a07cf01e0de757c9975b9089e771",
     "semantic_hash": ""
   },
   "tests/test_whatsapp_agent.py": {
@@ -384,9 +384,9 @@
     "semantic_hash": ""
   },
   "whatsapp_bridge/server.js": {
-    "mtime": 1794997437.8508694,
-    "seen": 1794998261.872006,
-    "ast_hash": "512b8d81bea7899b52429e1b5a2550de",
+    "mtime": 1798552893.8187153,
+    "seen": 1798560890.4755836,
+    "ast_hash": "0a3edd203279688d476ee9ede09d3f62",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-09-whatsapp-agent-prototype-design.md": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "app/services/deal_ranker.py": {
-    "mtime": 1795515844.7211668,
-    "seen": 1795515995.2964003,
-    "ast_hash": "fc673820647974bc67a0c81ce77782e3",
+    "mtime": 1798551113.7843254,
+    "seen": 1798560890.4753442,
+    "ast_hash": "a8d0ee39243ab2eb792a65ab2146160a",
     "semantic_hash": ""
   },
   "scripts/rank_leads.py": {
@@ -435,6 +435,30 @@
     "mtime": 1794397049.7133656,
     "seen": 1794397215.8843145,
     "ast_hash": "93321dbc0c0f421a90d3d18b440dbbb8",
+    "semantic_hash": ""
+  },
+  "app/services/antigravity_handoff.py": {
+    "mtime": 1798551049.503201,
+    "seen": 1798560890.4753282,
+    "ast_hash": "67b1acb757420c8c7f1d3d8aa01d042f",
+    "semantic_hash": ""
+  },
+  "tests/test_antigravity_handoff.py": {
+    "mtime": 1798551113.364501,
+    "seen": 1798560890.4754481,
+    "ast_hash": "63369b27522020af1035caccdf050c18",
+    "semantic_hash": ""
+  },
+  "tests/test_bot_guard.py": {
+    "mtime": 1798553477.944635,
+    "seen": 1798560890.4754655,
+    "ast_hash": "5de25777b3398a928c3f22a5a132e972",
+    "semantic_hash": ""
+  },
+  "docs/TREINAMENTO_IA.md": {
+    "mtime": 1798553440.808427,
+    "seen": 1798560890.47575,
+    "ast_hash": "b5a725e39088b08a8c57bb8286dd6b31",
     "semantic_hash": ""
   }
 }

@@ -109,6 +109,24 @@ DEFAULT_NICHES: List[Dict[str, Any]] = [
         "recommended_offer": "SISTEMA_COMPLEXO",
         "description": "Precisam de cardápio digital sem taxas de marketplace, página de reservas e sistema de orçamento de eventos.",
     },
+    {
+        "slug": "marcenarias-marmorarias-vidracarias",
+        "name": "Marcenarias, Móveis Planejados, Marmorarias e Vidraçarias",
+        "category_group": "Imobiliário & Construção",
+        "search_terms": ["marcenaria móveis planejados", "marmoraria", "vidraçaria"],
+        "cnae_codes": ["3101-2/00", "2391-5/03", "4330-4/99"],
+        "recommended_offer": "SITE_NOVO",
+        "description": "Alto ticket médio. Precisam de portfólio visual de projetos entregues e captação rápida de orçamentos no WhatsApp.",
+    },
+    {
+        "slug": "escolas-cursos-autoescolas",
+        "name": "Escolas de Idiomas, Cursos e Autoescolas",
+        "category_group": "Educação & Serviços",
+        "search_terms": ["escola de idiomas", "autoescola", "cursos profissionalizantes"],
+        "cnae_codes": ["8593-7/00", "8599-6/01"],
+        "recommended_offer": "SISTEMA_COMPLEXO",
+        "description": "Precisam de landing pages de matrícula/aula experimental e sistemas de controle de turmas, alunos e agendamentos.",
+    },
 ]
 
 

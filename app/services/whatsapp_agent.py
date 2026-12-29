@@ -103,6 +103,63 @@ BEYOND_LP_REGEX = re.compile(
     re.IGNORECASE,
 )
 
+_INVISIBLE_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+")
+
+AUTO_GREETING_AWAY_REGEX = re.compile(
+    r"("
+    r"deixe\s+sua\s+mensagem|assim\s+que\s+poss[ií]vel|em\s+breve\s+retornaremos|"
+    r"estaremos\s+retornando|logo\s+mais\s+respondemos|responderemos\s+em\s+breve|"
+    r"ficamos\s+felizes\s+com\s+o\s+seu\s+contato|seja\s+bem[- ]?vind[oa]|"
+    r"nossa\s+equipe\s+est[aá]\s+[aà]\s+disposi[cç][aã]o|em\s+caso\s+de\s+emerg[eê]ncia|"
+    r"estamos\s+ausentes|fora\s+do\s+hor[aá]rio|hor[aá]rio\s+de\s+atendimento|"
+    r"digite\s+\d|digite\s+a\s+op[cç][aã]o|menu\s+principal|selecione\s+uma\s+op[cç][aã]o|"
+    r"escolha\s+uma\s+op[cç][aã]o|atendimento\s+autom[aá]tico|assistente\s+virtual|"
+    r"mensagem\s+autom[aá]tica|j[aá]\s+te\s+responderemos"
+    r")",
+    re.IGNORECASE,
+)
+
+AI_HANDOFF_CLOSER_REGEX = re.compile(
+    r"("
+    r"encaminhar\s+(?:para\s+o|ao)\s+setor|repassar\s+(?:para\s+o|ao)\s+setor|"
+    r"deixei\s+seu\s+contato\s+registrado|vou\s+registrar\s+(?:sua\s+mensagem|essa\s+informa[cç][aã]o)|"
+    r"se\s+surgir\s+alguma\s+demanda|podem\s+te\s+procurar\s+por\s+aqui|"
+    r"pessoal\s+do\s+marketing|deve\s+te\s+procurar\s+por\s+aqui|"
+    r"agrade[cç]o\s+mais\s+uma\s+vez|setor\s+respons[aá]vel|"
+    r"sou\s+(?:um\s+)?(?:assistente|atendente)\s+virtual|sou\s+(?:uma\s+)?ia\b"
+    r")",
+    re.IGNORECASE,
+)
+
+POLITE_CLOSER_REGEX = re.compile(
+    r"\b(obrigad[oa]|agrade[cç]o|combinado|perfeito|valeu|abra[cç]o|bom\s+dia|boa\s+tarde)\b",
+    re.IGNORECASE,
+)
+
+
+def strip_invisible_chars(text: str) -> str:
+    if not text:
+        return ""
+    return _INVISIBLE_CHARS_RE.sub("", text).strip()
+
+
+def classify_inbound_automation(text: str) -> str:
+    """
+    Classifica se a mensagem recebida parece automação/outra IA:
+    - 'ai_handoff': outra IA / bot encaminhando pro setor (responder 1x curto e pausar 24h)
+    - 'auto_greeting': saudação ou ausência automática do WhatsApp Business (ficar em silêncio e aguardar humano)
+    - 'human': mensagem normal
+    """
+    cleaned = strip_invisible_chars(text)
+    if not cleaned:
+        return "empty"
+    if AI_HANDOFF_CLOSER_REGEX.search(cleaned):
+        return "ai_handoff"
+    if AUTO_GREETING_AWAY_REGEX.search(cleaned):
+        return "auto_greeting"
+    return "human"
+
+
 CLOSE_DEAL_REGEX = re.compile(
     r"\b(fechado|pode\s+fazer|vamos\s+fechar|bora\s+fechar|quero\s+fechar|aprovo|aprovado|"
     r"manda\s+o\s+prot[oó]tipo|faz\s+o\s+prot[oó]tipo|pode\s+montar|vamos\s+fazer|topo\s+fazer|"
@@ -542,6 +599,33 @@ def confirm_and_send_queue_item(
     )
 
     send_res = responder_como_humano(target_chatid, body, db_path=db_path)
+    delivered_live = bool(send_res.get("delivered_live", False))
+    offline_mode = os.environ.get("PAINEL_AI_OFFLINE") == "1"
+
+    if not delivered_live and not offline_mode:
+        update_outreach_status(
+            queue_id=queue_id,
+            status="failed",
+            external_message_id="",
+            webhook_response={
+                "target_chatid": target_chatid,
+                "is_test_mode": is_test,
+                "delivered_live": False,
+                "error": send_res.get("error") or "Falha no envio via WhatsApp bridge",
+            },
+            db_path=db_path,
+        )
+        return {
+            "ok": False,
+            "error": send_res.get("error") or "Falha no envio via WhatsApp bridge",
+            "queue_item": next((x for x in list_outreach_queue(limit=500, db_path=db_path) if int(x["id"]) == int(queue_id)), item),
+            "conversation": get_agent_conversation(conv["id"], db_path=db_path),
+            "target_chatid": target_chatid,
+            "is_test_mode": is_test,
+            "sent_message": body,
+            "delivery": send_res,
+        }
+
     append_agent_message(
         conversation_id=conv["id"],
         role="model",
@@ -568,7 +652,7 @@ def confirm_and_send_queue_item(
         webhook_response={
             "target_chatid": target_chatid,
             "is_test_mode": is_test,
-            "delivered_live": send_res.get("delivered_live", False),
+            "delivered_live": delivered_live,
         },
         db_path=db_path,
     )
@@ -956,6 +1040,7 @@ Na maior parte das vezes, quando o cliente quiser fechar preço ou detalhes fina
 - PROIBIDO jargão técnico: nunca fale "Header", "Section", "Footer", "CTA", "SEO", "ranquear", "Registro.br", "wireframe", "prévia visual interativa" ou "estrutura de alta conversão". Fale simples: "topo da página", "parte dos serviços", "aparecer no Google", "rascunho".
 - NÃO faça formulário nem despeje resumo do cadastro: nunca repita o telefone da própria pessoa nem liste o que a página vai ter seção por seção.
 - REGRA CRÍTICA SOBRE LINKS: nunca mande link pronto nem diga "vou te mandar o link". Explique que você monta um rascunho já com a cara da empresa pra pessoa ver antes de aprovar.
+- REGRA ANTI-GUERRA-DE-IA: se perceber que está falando com outra IA, mensagem automática, menu de opções ou atendente que vai repassar ao setor responsável, NÃO insista nem repita sua apresentação inicial — diga no máximo 1 frase curta que aguarda um humano.
 - UMA PERGUNTA POR VEZ: termine com no máximo 1 pergunta curta e natural.
 
 5. EXEMPLOS DE CONVERSA REAL
@@ -1450,6 +1535,26 @@ def generate_agent_reply(
             db_path=db_path,
         )
 
+    # 2b. Interesse real detectado -> gera escopo Markdown + protótipo HTML pro Antigravity
+    handoff_info = None
+    try:
+        from app.services.antigravity_handoff import (
+            create_antigravity_handoff,
+            should_trigger_handoff,
+        )
+
+        if should_trigger_handoff(client_text=client_text, conv=conv, has_fiscal=has_fiscal):
+            handoff_info = create_antigravity_handoff(
+                lead_id=lead["id"],
+                conversation_id=conv["id"],
+                trigger_text=client_text,
+                scope_type=scope_type,
+                notify_boss=True,
+                db_path=db_path,
+            )
+    except Exception as e:
+        print(f"[agent] Aviso ao gerar handoff Antigravity para lead #{lead.get('id')}: {e}")
+
     # 3. Se houve pedido fiscal ou consulta de preço, usamos resposta controlada com guardrail
     if has_fiscal or price_info:
         reply_text = _specialist_commercial_reply(
@@ -1465,6 +1570,7 @@ def generate_agent_reply(
             "action": "fiscal_guardrail" if has_fiscal else "price_consulted_boss",
             "mode": mode,
             "price_consultation": price_info["consultation"] if price_info else None,
+            "handoff": handoff_info,
             "scope_type": scope_type,
         }
 
@@ -1486,6 +1592,7 @@ def generate_agent_reply(
             "action": "negotiation_turn",
             "mode": mode,
             "provider": provider,
+            "handoff": handoff_info,
             "scope_type": scope_type,
         }
 
@@ -1502,6 +1609,7 @@ def generate_agent_reply(
         "action": "negotiation_turn",
         "mode": mode,
         "provider": "specialist_engine",
+        "handoff": handoff_info,
         "scope_type": scope_type,
     }
 
@@ -1531,15 +1639,84 @@ def process_conversation_turn(
     if not lead:
         return {"ok": False, "ignored": True, "reason": "lead_not_found"}
 
+    clean_text = strip_invisible_chars(text)
+    if not clean_text:
+        return {"ok": True, "ignored": True, "reason": "empty_invisible_text"}
+
     turn_before = int(conv.get("turn_version", 0))
     inbound_msg_id = append_agent_message(
         conversation_id=conv["id"],
         role="user",
         direction="inbound",
-        content=text,
+        content=clean_text,
         external_message_id=(message_ids or [""])[0],
         db_path=db_path,
     )
+
+    # Guardrail anti-guerra-de-IA / mensagens automáticas do WhatsApp Business
+    auto_kind = classify_inbound_automation(clean_text)
+    if auto_kind == "auto_greeting":
+        update_agent_conversation(
+            conversation_id=conv["id"],
+            collected_requirements={
+                "ultimo_bot_ignorado_at": datetime.now(timezone.utc).isoformat(),
+                "ultimo_bot_tipo": "auto_greeting",
+            },
+            db_path=db_path,
+        )
+        return {
+            "ok": True,
+            "ignored": True,
+            "reason": "auto_greeting_waiting_human",
+            "conversation_id": conv["id"],
+            "lead_id": lead["id"],
+        }
+
+    # Checa se já mandamos encerramento ("fico no aguardo" / "quando o setor") e o outro lado só agradeceu/fechou
+    recent_msgs = list_agent_messages(conv["id"], limit=6, db_path=db_path)
+    last_out = next((m.get("content") or "" for m in reversed(recent_msgs) if m.get("direction") == "outbound"), "")
+    already_closed = bool(re.search(r"(fico\s+no\s+aguardo|aguardo\s+algu[eé]m|quando\s+o\s+setor)", last_out, re.IGNORECASE))
+    if auto_kind == "ai_handoff" or (already_closed and POLITE_CLOSER_REGEX.search(clean_text) and not PRICE_INQUIRY_REGEX.search(clean_text)):
+        reqs_now = conv.get("collected_requirements") or {}
+        should_send_ack = auto_kind == "ai_handoff" and not reqs_now.get("bot_handoff_ack_sent") and not already_closed
+        ack_text = ""
+        delivery = None
+        if should_send_ack:
+            ack_text = "Tranquilo, fico no aguardo de alguém da equipe então. Obrigado!"
+            delivery = responder_como_humano(conv["chatid"], ack_text, ids_recebidos=message_ids, db_path=db_path)
+            append_agent_message(
+                conversation_id=conv["id"],
+                role="model",
+                direction="outbound",
+                content=ack_text,
+                external_message_id=delivery.get("external_message_id", ""),
+                db_path=db_path,
+            )
+        update_agent_conversation(
+            conversation_id=conv["id"],
+            collected_requirements={
+                "outra_ia_detectada": True,
+                "bot_handoff_ack_sent": True,
+                "ultimo_bot_tipo": auto_kind,
+            },
+            db_path=db_path,
+        )
+        pause_conversation(
+            conversation_id=conv["id"],
+            minutes=24 * 60,
+            reason="outra_ia_ou_encaminhamento_setor",
+            db_path=db_path,
+        )
+        return {
+            "ok": True,
+            "ignored": not should_send_ack,
+            "paused_for_bot": True,
+            "reason": "ai_handoff_paused_waiting_human",
+            "reply": ack_text,
+            "delivery": delivery,
+            "conversation_id": conv["id"],
+            "lead_id": lead["id"],
+        }
 
     # Atualiza status do lead para 'respondeu' se estava 'contatado'
     if lead.get("lead_status") in ("novo", "analisado", "contatado"):
@@ -1548,7 +1725,7 @@ def process_conversation_turn(
     result = generate_agent_reply(
         conv=conv,
         lead=lead,
-        client_text=text,
+        client_text=clean_text,
         sender_name=sender_name,
         db_path=db_path,
     )
@@ -1775,7 +1952,8 @@ def process_incoming_webhook(
             }
         return {"ok": True, "ignored": True, "reason": "from_me_non_lead_chat"}
 
-    # 6. Tipo diferente de texto ou vazio? Sai.
+    # 6. Tipo diferente de texto ou vazio (incluindo caracteres invisíveis como \u200e)? Sai.
+    texto = strip_invisible_chars(texto)
     if msg_type != "text":
         return {"ok": False, "ignored": True, "reason": f"non_text_type:{msg_type}"}
     if not texto:

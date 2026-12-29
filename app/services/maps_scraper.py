@@ -315,11 +315,15 @@ def infer_niche_slug_from_row(row: Dict[str, Any], default_slug: str = "geral") 
         return "clinicas-veterinarias-pet"
     if any(k in text for k in ("contab", "contador", "auditor", "bpo financeiro", "assessoria fiscal", "tribut", "fiscal", "consultor")):
         return "contabilidade-consultoria"
-    if any(k in text for k in ("arquitet", "engenhar", "solar")):
+    if any(k in text for k in ("arquitet", "engenhar", "energia solar", "placa solar", "fotovolta")):
         return "arquitetura-engenharia-solar"
+    if any(k in text for k in ("marcenar", "moveis planejad", "movelaria", "marmorar", "granito", "vidracar", "esquadria", "box para banheiro")):
+        return "marcenarias-marmorarias-vidracarias"
+    if any(k in text for k in ("escola de idioma", "curso de ingles", "ingles", "autoescola", "auto escola", "auto-escola", "cfc ", "formacao de condutor", "curso profissional", "cursos profissional")):
+        return "escolas-cursos-autoescolas"
     if any(k in text for k in ("academia", "pilates", "studio", "crossfit")):
         return "academias-studios-pilates"
-    if any(k in text for k in ("restaurante", "buffet", "evento")):
+    if any(k in text for k in ("restaurante", "buffet", "evento", "espaco para festa", "chacara para evento", "pizzaria", "churrascaria")):
         return "restaurantes-buffets-eventos"
     if any(k in text for k in ("barbear", "salao de beleza")):
         return "geral"
